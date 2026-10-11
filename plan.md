@@ -40,7 +40,7 @@ Verified from the model card and the checkpoint's own tokenizer (read on Oct 10,
   - any token starting with `@` (length > 1) becomes `@user`
   - any token starting with `http` becomes `http`
 - `@user` is **not** in this tokenizer's vocabulary; `http` **is**, as token id 8166. The rule is required for TweetEval because its raw text still contains `https://t.co/...` links, and it is a near-no-op on MAMS and SemEval reviews, which contain essentially no handles or links.
-- Tokenizer guard: assert `"madeupword0000" in tokenizer.get_vocab()` on load. These canary tokens exist only in this tokenizer; if a plain RoBERTa tokenizer is loaded by mistake the token ids silently shift and the model is broken with no error.
+- Tokenizer guard: assert the vocab maps `madeupword0000` to id 50261 on load. These are unused placeholder slots inherited from the original RoBERTa vocabulary (multiple-of-8 padding), present in every RoBERTa-family tokenizer, so the guard catches a wrong-vocabulary tokenizer (e.g. BERT/XLM-R) rather than a plain-RoBERTa mix-up — plain RoBERTa's vocab is identical, so passing it would be harmless.
 
 Cite the model card and the TimeLMs paper. Avoid checkpoints already trained on ABSA datasets.
 
@@ -116,7 +116,7 @@ Work is split by component so each member has distinct work to present and to de
 | Literature survey | Sentiment analysis history, lexicons to deep learning, ABSA datasets and challenges | Transformers, RoBERTa/BERT, fine-tuning, domain adaptation and transfer |
 | Data | Dataset download, contamination check, cleaning, splits, label analysis | Input formatting and tokenization for sentence + aspect pairs |
 | Models | TF-IDF + LR reference (optional) | Checkpoint selection, fine-tuning pipeline, hyperparameters, seeds, data-size runs |
-| Evaluation | Evaluation harness (metrics, CIs, confusion matrices), forgetting test | Runs all checkpoints through the harness, logs results |
+| Evaluation | Metrics module (`src/metrics.py`: metrics, CIs, confusion matrices), forgetting test | Runs all checkpoints through the metrics module, logs results |
 | Analysis | Error taxonomy and labelling guide | Extracts before/after prediction differences |
 | Case study | Chooses the real-world text and framing | Builds the demo and runs the best model |
 | Report sections | Abstract, Background part 1, Experiments setup, References (IEEE) | Background part 2, Methodology, Experiments results, Case Study |
@@ -136,7 +136,7 @@ Tracking: keep a short weekly log of who did what. It supports the Author Contri
 | Dates | Goals | Owner |
 |-------|-------|-------|
 | Oct 8 to 14 | Lock decisions in Section 9, skim 5 to 8 papers, set up shared repo and Drive folder, register on the Google Sheet | Both |
-| Oct 15 to 21 | Data pipeline and splits, evaluation harness, tiny fine-tuning smoke test on Colab, freeze protocol | A: data and harness; B: pipeline |
+| Oct 15 to 21 | Data pipeline and splits, metrics module, tiny fine-tuning smoke test on Colab, freeze protocol | A: data and metrics; B: pipeline |
 | Oct 22 to Nov 4 | "Before" evaluations, main fine-tuning with seeds, start drafting Background | A: before-evals; B: training |
 | Nov 5 to 11 | Transfer and forgetting tests, optional data-size curve and TF-IDF reference. Light workload, because the week-11 quiz is around Nov 9 to 12 | Both |
 | Nov 12 to 16 | Error analysis, case study, full report draft. **Blocked on the report template arriving** | Both |
@@ -184,7 +184,7 @@ Each member should clearly state their own contribution. Rehearse with a timer a
 | Risk | Mitigation |
 |------|------------|
 | Colab disconnects or GPU limits | Free-tier T4. `save_strategy="epoch"` + `resume_from_checkpoint=True`, save to Drive, and run each seed as its own session so a disconnect costs one run not all. Run the smoke test early. |
-| Wrong tokenizer loaded silently | The vocab contains canary tokens `madeupword0000-0002`. Assert `"madeupword0000" in get_vocab()` on load; without it a plain RoBERTa tokenizer shifts all token ids and the model is broken with no error. |
+| Wrong tokenizer loaded silently | The RoBERTa-family vocab reserves ids 50261-50263 (`madeupword0000-0002`, unused padding slots). Pin `madeupword0000` to id 50261 on load; a wrong-vocabulary tokenizer then fails loudly instead of shifting ids with no error. |
 | TweetEval forgetting test invalidated | The checkpoint was fine-tuned on TweetEval. Verify the test split is held out (the benchmark publishes test-set scores, e.g. TimeLMs-2021 sentiment 73.7) and record the check. Note that "no drop" is weak evidence because the test split is 48% neutral. |
 | Neutral-heavy datasets make accuracy misleading | MAMS neutral 45.1%, TweetEval test neutral 48.3%. Majority-class baselines reach ~45-48%, so macro-F1 and the all-aspects-correct rate lead every table. |
 | Label semantics mismatch | MAMS neutral means "aspect mentioned, no opinion", not the tweet model's "no sentiment". State this explicitly in the report. |
@@ -207,15 +207,16 @@ Resolved on Oct 10, 2026 (details and evidence in Sections 3.1-3.4):
 - [x] Preprocessing rule - the model card `preprocess()` applied to all three datasets
 - [x] Pair encoding - template injection, identical for conditions 2 and 3
 - [x] Seed and data-size budget - 3 seeds; data-size curve trimmed for the Colab free tier
+- [x] SemEval-2014 gold annotations verified (Phase 1, done Oct 11): official `Restaurants_Train_v2.xml` + `Restaurants_Test_Data_Gold.xml` via the HF mirror of the META-SHARE files (META-SHARE itself is login-gated); licence **MS-NC-NoReD** recorded, files local-only and never committed; 3041/3693 + 800/1134 pinned by tests; `conflict` confirmed as a 4th class (91 train / 14 test terms)
+- [x] Phase 1 pipeline landed (Oct 11, ahead of the Oct 15-21 window): MAMS/TweetEval/SemEval loaders TDD-pinned, `src/metrics.py` (macro-F1 headline), `src/tokenize.py` with `madeupword0000` canary guard verified against the live tokenizer, majority-class baseline on MAMS: acc 0.4507 / macro-F1 0.2071
 
-Still open:
+Still open (yours to decide/do):
 
 - [ ] Register group and topic in the Google Sheet (due **Nov 6, 5:00 pm**)
 - [ ] Member A / Member B roles confirmed, names written into Section 4
 - [ ] Shared repo, Drive folder and results-logging format
 - [ ] Course report template - **not yet available**, and Section 6 assumes a fixed structure, so this blocks report drafting from Nov 12
 - [ ] Slide tooling decision (Beamer / PowerPoint / other)
-- [ ] SemEval-2014 Task 4 gold annotations, split protocol and licence verified (Phase 1)
 
 ## 10. Integrity notes
 

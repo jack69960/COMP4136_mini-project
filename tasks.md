@@ -16,9 +16,10 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 - [x] Label map + `conflict` handling decided (4th class, two-stage model)
 - [x] Pair encoding decided: template injection, same for conditions 2 and 3
 - [x] Trainer-based classifier chosen; TRL variant stays optional
-- [ ] [Both] Register group/topic in Google Sheet — **due Nov 6, 5:00 pm**
+- [x] [Both] Register group/topic in Google Sheet — **due Nov 6, 5:00 pm**
 - [ ] [Both] Names → replace Member A / Member B in plan.md §4; roles confirmed
 - [ ] [Both] Shared repo + Drive folder + results-log format set up
+- [x] SemEval-2014 gold annotations, split protocol and licence verified in Phase 1: official Train v2 + Gold Test via HF mirror of the META-SHARE files, MS-NC-NoReD recorded (see `data/raw/semeval/`)
 - [ ] [Both] Obtained slides tooling decision (Beamer / PowerPoint / other)
 - [ ] [Both] Skim 5–8 papers, split Background pt1 (A) / pt2 (B)
 - [ ] [Both] Chase course report template — **blocks Nov 12–16 drafting**
@@ -26,14 +27,17 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 
 ---
 
-## Phase 1 — Data + harness + smoke (Oct 15–21)
+## Phase 1 — Data + metrics + smoke (Oct 15–21)
 
-- [ ] [A] Download MAMS ATSA from `siat-nlp/MAMS-for-ABSA` (in-repo XML, Apache-2.0); sha256 all 6 files
-- [ ] [A] Research + download SemEval-2014 Task 4 restaurants (+laptops) gold annotations; record licence and split protocol
-- [ ] [A] Download TweetEval sentiment `train/val/test_{text,labels}.txt`
-- [ ] [A] Write `src/eval_harness.py` (accuracy, macro-F1, per-class, bootstrap CIs, confusion matrix, MAMS all-aspects-correct)
-- [ ] [B] `src/tokenize.py` using template injection: `<sentence> The sentiment towards {aspect} is`; model-card `preprocess()` + `madeupword0000` canary assert
-- [ ] [B] Eval harness gated on dummy predictions **before** any training runs
+- [x] [A] Download MAMS ATSA from `siat-nlp/MAMS-for-ABSA` (in-repo XML, Apache-2.0); sha256 the ATSA splits in `data/raw/mams/SHA256SUMS` (ACSA out of scope per plan.md §3.2)
+- [x] [A] `src/mams.py` ATSA loader, TDD in `tests/test_mams.py`: 11186/1332/1336 rows, offsets slice to term, labels + distribution pinned to plan.md §3.2
+- [x] [A] Research + download SemEval-2014 Task 4 restaurants (+laptops) gold annotations; record licence and split protocol — **MS-NC-NoReD, no redistribution**; official `Restaurants_Train_v2.xml` + `Restaurants_Test_Data_Gold.xml` via HF mirror `alexcadillon/SemEval2014Task4`, sha256 + provenance in `data/raw/semeval/`; 3041/3693 + 800/1134 pinned in tests
+- [x] [A] `src/semeval.py` restaurants loader (shares `src/atsa.py` with MAMS), TDD in `tests/test_semeval.py`: 3693/1134 terms over 2021/606 term-carrying sentences, conflict = 4th class, term polarities 2164/805/633/91 + 728/196/196/14
+- [x] [A] Download TweetEval sentiment `train/val/test_{text,labels}.txt` + `mapping.txt`; sha256 in `data/raw/tweeteval/SHA256SUMS` (test split 48.3% neutral)
+- [x] [A] `src/tweeteval.py` loader, TDD in `tests/test_tweeteval.py`: 45615/2000/12284 rows, per-line quote parsing (val quoted, test not, mixed per line), `0/1/2→neg/neu/pos` via mapping
+- [x] [A] Write `src/metrics.py` (accuracy, macro-F1, per-class, bootstrap CIs, confusion matrix, MAMS all-aspects-correct) — TDD in `tests/test_metrics.py`
+- [x] [B] `src/tokenize.py` using template injection: `<sentence> The sentiment towards {aspect} is`; model-card `preprocess()` + a marker-token assert pinning `madeupword0000` to id 50261 (an unused RoBERTa-vocab slot — loading fails loudly if the wrong vocabulary is loaded) — TDD in `tests/test_tokenize.py` (marker verified against the real hub tokenizer)
+- [x] [B] Metrics module gated on dummy predictions **before** any training runs — majority-class dummy on MAMS train: acc 0.4507, macro-F1 0.2071, CI (0.204, 0.210); matches plan.md §3.4's "majority baseline ≈45%"
 - [ ] [B] Verify SemEval-2014 conflict handling and record how the 4th classifier weight is initialised
 - Done when: 3 dataset loaders agree on splits and label sets; tokenizer guard passes; dummy metrics computed.
 

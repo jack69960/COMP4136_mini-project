@@ -218,3 +218,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Internal working notes, never pushed
+/README.md
+
+# Datasets: re-fetch per data/raw/*/SHA256SUMS, too large for git
+data/raw/**
+!data/raw/**/
+!data/raw/.gitkeep
+!data/raw/*/.gitkeep
+!data/raw/*/SHA256SUMS
+!data/raw/*/LICENSE*
+!data/raw/*/mapping.txt
+!data/raw/*/README-source.txt
+data/processed/*
+!data/processed/.gitkeep
