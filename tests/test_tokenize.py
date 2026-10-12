@@ -5,7 +5,7 @@ The last test downloads the real checkpoint tokenizer from the HF hub.
 
 import unittest
 
-from src.tokenize import (
+from src.data.tokenize import (
     CANARY_ID,
     CANARY_TOKEN,
     assert_canary,
@@ -48,6 +48,28 @@ class TestFormatAspectPair(unittest.TestCase):
             format_aspect_pair("I loved the food but the service was slow", "service"),
             "I loved the food but the service was slow The sentiment towards service is",
         )
+
+
+class TestNoTemplateTruncation(unittest.TestCase):
+    def test_atsa_splits_fit_roberta_context(self):
+        # given the checkpoint's 512-token context and default right-side truncation
+        # when every ATSA row is rendered as the condition-2/3 template input
+        # then no row exceeds 512 tokens — else the tail instruction + aspect
+        # would be silently cut and cond2 degenerates toward cond1
+        from src.data.mams import load_mams_atsa
+        from src.data.semeval import load_semeval2014_restaurants
+
+        tokenizer = load_tokenizer()
+        rows = (
+            load_mams_atsa("train") + load_mams_atsa("val") + load_mams_atsa("test")
+            + load_semeval2014_restaurants("train") + load_semeval2014_restaurants("test")
+        )
+        longest = 0
+        for start in range(0, len(rows), 512):
+            texts = [preprocess(format_aspect_pair(r.text, r.term)) for r in rows[start : start + 512]]
+            batch = tokenizer(texts, truncation=False)
+            longest = max(longest, max(len(ids) for ids in batch["input_ids"]))
+        self.assertLess(longest, 512, f"longest template input is {longest} tokens")
 
 
 class TestCanaryGuard(unittest.TestCase):

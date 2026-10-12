@@ -13,7 +13,7 @@ import csv
 from pathlib import Path
 from typing import NamedTuple
 
-DATA_DIR = Path(__file__).parent.parent / "data" / "raw" / "tweeteval"
+DATA_DIR = Path(__file__).parent.parent.parent / "data" / "raw" / "tweeteval"
 LABELS = ("negative", "neutral", "positive")
 
 

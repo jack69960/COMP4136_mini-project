@@ -7,9 +7,9 @@ MAMS has three polarities only: positive / neutral / negative (no conflict).
 
 from pathlib import Path
 
-from src.atsa import AtsaRow, load_atsa_xml
+from src.data.atsa import AtsaRow, load_atsa_xml
 
-DATA_DIR = Path(__file__).parent.parent / "data" / "raw" / "mams"
+DATA_DIR = Path(__file__).parent.parent.parent / "data" / "raw" / "mams"
 
 
 def load_mams_atsa(split: str, data_dir: Path = DATA_DIR) -> list[AtsaRow]:

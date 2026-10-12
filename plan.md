@@ -93,11 +93,17 @@ Chosen over RoBERTa's native text-pair convention because the checkpoint was tra
 - Seed budget for the free tier: **3 seeds** on the main fine-tune and on both baselines.
 - Data-size curve trimmed to **100 / 1,000 / full at 2 seeds** (the 500 point is dropped) if time is short. TF-IDF + LR stays optional.
 
+**Measured throughput (Oct 12, 2026, local Mac MPS, RoBERTa-base inference):** ~30-44 rows/s
+(batch 64, 2.2 s/batch). So conditions 1-2 over all three datasets (~19k rows) run locally in
+~15-20 min; the TweetEval test condition-1 sweep (12.3k sentence-only rows) and all fine-tuning
+go to Colab as planned. A local 8GB CUDA card is also sufficient for the training runs (below).
+
 ### 3.4 Evaluation protocol
 
 - Fixed splits shared by all conditions. Tune only on validation, and touch the test set once.
 - Metrics: accuracy and macro-F1, per-class scores, confusion matrices, bootstrap confidence intervals.
 - **Headline metric is macro-F1, never accuracy.** MAMS neutral is 45.1% and TweetEval test neutral is 48.3%, so a majority-class baseline already reaches roughly 45-48% on both. Accuracy is uninformative and must not lead any table.
+- **SemEval conflict rows excluded from scoring (decision B, Oct 12).** All SemEval scores, before and after, are computed on the 3-class subset only (test n = 1,134 − 14 = 1,120; `src/eval/run_before.py` filters in `dataset_split`). Rationale: the frozen 3-label model cannot emit `conflict`, and a 14-sample class moved the before macro-F1 from 0.7059 to 0.5257 while breaking comparability with MAMS. Training is unchanged — the two-stage model still fits all 4 labels including the 91 conflict train rows (§3.2).
 - MAMS extra: the stricter "all aspects in a sentence correct" rate.
 - Forgetting: compare TweetEval performance before and after.
 
@@ -116,7 +122,7 @@ Work is split by component so each member has distinct work to present and to de
 | Literature survey | Sentiment analysis history, lexicons to deep learning, ABSA datasets and challenges | Transformers, RoBERTa/BERT, fine-tuning, domain adaptation and transfer |
 | Data | Dataset download, contamination check, cleaning, splits, label analysis | Input formatting and tokenization for sentence + aspect pairs |
 | Models | TF-IDF + LR reference (optional) | Checkpoint selection, fine-tuning pipeline, hyperparameters, seeds, data-size runs |
-| Evaluation | Metrics module (`src/metrics.py`: metrics, CIs, confusion matrices), forgetting test | Runs all checkpoints through the metrics module, logs results |
+| Evaluation | Metrics module (`src/eval/metrics.py`: metrics, CIs, confusion matrices), forgetting test | Runs all checkpoints through the metrics module, logs results |
 | Analysis | Error taxonomy and labelling guide | Extracts before/after prediction differences |
 | Case study | Chooses the real-world text and framing | Builds the demo and runs the best model |
 | Report sections | Abstract, Background part 1, Experiments setup, References (IEEE) | Background part 2, Methodology, Experiments results, Case Study |
@@ -208,13 +214,13 @@ Resolved on Oct 10, 2026 (details and evidence in Sections 3.1-3.4):
 - [x] Pair encoding - template injection, identical for conditions 2 and 3
 - [x] Seed and data-size budget - 3 seeds; data-size curve trimmed for the Colab free tier
 - [x] SemEval-2014 gold annotations verified (Phase 1, done Oct 11): official `Restaurants_Train_v2.xml` + `Restaurants_Test_Data_Gold.xml` via the HF mirror of the META-SHARE files (META-SHARE itself is login-gated); licence **MS-NC-NoReD** recorded, files local-only and never committed; 3041/3693 + 800/1134 pinned by tests; `conflict` confirmed as a 4th class (91 train / 14 test terms)
-- [x] Phase 1 pipeline landed (Oct 11, ahead of the Oct 15-21 window): MAMS/TweetEval/SemEval loaders TDD-pinned, `src/metrics.py` (macro-F1 headline), `src/tokenize.py` with `madeupword0000` canary guard verified against the live tokenizer, majority-class baseline on MAMS: acc 0.4507 / macro-F1 0.2071
+- [x] Phase 1 pipeline landed (Oct 11, ahead of the Oct 15-21 window): MAMS/TweetEval/SemEval loaders TDD-pinned, `src/eval/metrics.py` (macro-F1 headline), `src/data/tokenize.py` with `madeupword0000` canary guard verified against the live tokenizer, majority-class baseline on MAMS: acc 0.4507 / macro-F1 0.2071
 
 Still open (yours to decide/do):
 
 - [ ] Register group and topic in the Google Sheet (due **Nov 6, 5:00 pm**)
 - [ ] Member A / Member B roles confirmed, names written into Section 4
-- [ ] Shared repo, Drive folder and results-logging format
+- [ ] Shared repo, Drive folder and results-logging format - repo live on GitHub (branch-per-phase); JSONL results-log format proposed in tasks.md Phase 2, awaiting confirmation; Drive folder still missing (see GAPS.md)
 - [ ] Course report template - **not yet available**, and Section 6 assumes a fixed structure, so this blocks report drafting from Nov 12
 - [ ] Slide tooling decision (Beamer / PowerPoint / other)
 

@@ -4,7 +4,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from src.mams import load_mams_atsa
+from src.data.mams import load_mams_atsa
 
 DATA = Path("data/raw/mams")
 

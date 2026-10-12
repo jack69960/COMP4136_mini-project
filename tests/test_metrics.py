@@ -2,7 +2,7 @@
 
 import unittest
 
-from src.metrics import all_aspects_correct, bootstrap_ci, evaluate
+from src.eval.metrics import all_aspects_correct, bootstrap_ci, evaluate
 
 
 class TestEvaluate(unittest.TestCase):

@@ -19,6 +19,7 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 - [x] [Both] Register group/topic in Google Sheet — **due Nov 6, 5:00 pm**
 - [ ] [Both] Names → replace Member A / Member B in plan.md §4; roles confirmed
 - [ ] [Both] Shared repo + Drive folder + results-log format set up
+  - results-log format (proposed, confirm): JSONL at `results/before.jsonl`, one row per (condition, dataset, split) with n/accuracy/macro_f1/per_class/ci_macro_f1; written by `src/eval/run_before.py`, gitignored (report tables live in the report)
 - [x] SemEval-2014 gold annotations, split protocol and licence verified in Phase 1: official Train v2 + Gold Test via HF mirror of the META-SHARE files, MS-NC-NoReD recorded (see `data/raw/semeval/`)
 - [ ] [Both] Obtained slides tooling decision (Beamer / PowerPoint / other)
 - [ ] [Both] Skim 5–8 papers, split Background pt1 (A) / pt2 (B)
@@ -30,13 +31,13 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 ## Phase 1 — Data + metrics + smoke (Oct 15–21)
 
 - [x] [A] Download MAMS ATSA from `siat-nlp/MAMS-for-ABSA` (in-repo XML, Apache-2.0); sha256 the ATSA splits in `data/raw/mams/SHA256SUMS` (ACSA out of scope per plan.md §3.2)
-- [x] [A] `src/mams.py` ATSA loader, TDD in `tests/test_mams.py`: 11186/1332/1336 rows, offsets slice to term, labels + distribution pinned to plan.md §3.2
+- [x] [A] `src/data/mams.py` ATSA loader, TDD in `tests/test_mams.py`: 11186/1332/1336 rows, offsets slice to term, labels + distribution pinned to plan.md §3.2
 - [x] [A] Research + download SemEval-2014 Task 4 restaurants (+laptops) gold annotations; record licence and split protocol — **MS-NC-NoReD, no redistribution**; official `Restaurants_Train_v2.xml` + `Restaurants_Test_Data_Gold.xml` via HF mirror `alexcadillon/SemEval2014Task4`, sha256 + provenance in `data/raw/semeval/`; 3041/3693 + 800/1134 pinned in tests
-- [x] [A] `src/semeval.py` restaurants loader (shares `src/atsa.py` with MAMS), TDD in `tests/test_semeval.py`: 3693/1134 terms over 2021/606 term-carrying sentences, conflict = 4th class, term polarities 2164/805/633/91 + 728/196/196/14
+- [x] [A] `src/data/semeval.py` restaurants loader (shares `src/data/atsa.py` with MAMS), TDD in `tests/test_semeval.py`: 3693/1134 terms over 2021/606 term-carrying sentences, conflict = 4th class, term polarities 2164/805/633/91 + 728/196/196/14
 - [x] [A] Download TweetEval sentiment `train/val/test_{text,labels}.txt` + `mapping.txt`; sha256 in `data/raw/tweeteval/SHA256SUMS` (test split 48.3% neutral)
-- [x] [A] `src/tweeteval.py` loader, TDD in `tests/test_tweeteval.py`: 45615/2000/12284 rows, per-line quote parsing (val quoted, test not, mixed per line), `0/1/2→neg/neu/pos` via mapping
-- [x] [A] Write `src/metrics.py` (accuracy, macro-F1, per-class, bootstrap CIs, confusion matrix, MAMS all-aspects-correct) — TDD in `tests/test_metrics.py`
-- [x] [B] `src/tokenize.py` using template injection: `<sentence> The sentiment towards {aspect} is`; model-card `preprocess()` + a marker-token assert pinning `madeupword0000` to id 50261 (an unused RoBERTa-vocab slot — loading fails loudly if the wrong vocabulary is loaded) — TDD in `tests/test_tokenize.py` (marker verified against the real hub tokenizer)
+- [x] [A] `src/data/tweeteval.py` loader, TDD in `tests/test_tweeteval.py`: 45615/2000/12284 rows, per-line quote parsing (val quoted, test not, mixed per line), `0/1/2→neg/neu/pos` via mapping
+- [x] [A] Write `src/eval/metrics.py` (accuracy, macro-F1, per-class, bootstrap CIs, confusion matrix, MAMS all-aspects-correct) — TDD in `tests/test_metrics.py`
+- [x] [B] `src/data/tokenize.py` using template injection: `<sentence> The sentiment towards {aspect} is`; model-card `preprocess()` + a marker-token assert pinning `madeupword0000` to id 50261 (an unused RoBERTa-vocab slot — loading fails loudly if the wrong vocabulary is loaded) — TDD in `tests/test_tokenize.py` (marker verified against the real hub tokenizer)
 - [x] [B] Metrics module gated on dummy predictions **before** any training runs — majority-class dummy on MAMS train: acc 0.4507, macro-F1 0.2071, CI (0.204, 0.210); matches plan.md §3.4's "majority baseline ≈45%"
 - [ ] [B] Verify SemEval-2014 conflict handling and record how the 4th classifier weight is initialised
 - Done when: 3 dataset loaders agree on splits and label sets; tokenizer guard passes; dummy metrics computed.
@@ -46,7 +47,11 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 ## Phase 2 — Before vs after (Oct 22–Nov 4)
 
 - [ ] [A] Condition 1 — before, sentence only vs each aspect's label
+  - mams/test + semeval/test done locally (results/before.jsonl): macro-F1 0.4847 / 0.7059; tweeteval/test 12.3k sweep → Colab per plan.md §3.3
 - [ ] [B] Condition 2 — before, template format through the frozen model
+  - mams/test + semeval/test done locally: macro-F1 0.4982 / 0.7002; tweeteval n/a (forgetting uses cond-1 only)
+  - Tester gate (self-run, Oct 12): fixed stale duplicate rows in `results/before.jsonl` (last-write-wins `merge_rows`), added tweeteval cond-2 guard, verified truncation margin 101/512 tokens (pin in `tests/test_tokenize.py`)
+  - Decision B (Oct 12): SemEval conflict rows excluded from all scoring — test n = 1,120, macro-F1 moved 0.5257→0.7059; training keeps all 4 labels (plan.md §3.4)
 - [ ] [A] Condition 3 — after, Trainer fine-tune on MAMS train, all-A-tagged template inputs, resumable checkpoints, seeds run as separate sessions
 - [ ] [B] Same 2 seeds on the TF-IDF+LR baseline if time allows
 - [ ] [A+B] Start Background drafting (A pt1, B pt2)
@@ -58,7 +63,7 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 
 - [ ] [B] Forgetting: TweetEval test before vs after (same `preprocess()`; note 48.3% neutral, so a no-drop is weak evidence)
 - [ ] [B] Two-stage transfer: MAMS checkpoint → add 4th label weight → fine-tune on SemEval-2014 train
-- [ ] [A] Run best checkpoint through SemEval-2014 test (conflict included); confusion matrix + per-class reports
+- [ ] [A] Run best checkpoint through SemEval-2014 test (decision B: conflict rows excluded from scoring); confusion matrix + per-class reports
 - [ ] [A] Optional: data-size curve 100 / 1000 / full at 2 seeds; TF-IDF + LR reference
 - Done when: transfer and forgetting tables filled; experiments frozen by Nov 11.
 

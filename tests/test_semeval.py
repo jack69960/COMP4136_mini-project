@@ -7,7 +7,7 @@ four classes: MAMS has no conflict, SemEval does (plan.md 3.2).
 import unittest
 from collections import Counter
 
-from src.semeval import load_semeval2014_restaurants
+from src.data.semeval import load_semeval2014_restaurants
 
 
 class TestLoadSemEval2014Restaurants(unittest.TestCase):

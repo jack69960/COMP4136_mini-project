@@ -3,7 +3,7 @@
 import unittest
 from collections import Counter
 
-from src.tweeteval import load_tweeteval_sentiment
+from src.data.tweeteval import load_tweeteval_sentiment
 
 
 class TestLoadTweetevalSentiment(unittest.TestCase):

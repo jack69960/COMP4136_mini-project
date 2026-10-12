@@ -14,9 +14,9 @@ conflict (plan.md 3.2), which is why the transfer model is two-stage.
 
 from pathlib import Path
 
-from src.atsa import AtsaRow, load_atsa_xml
+from src.data.atsa import AtsaRow, load_atsa_xml
 
-DATA_DIR = Path(__file__).parent.parent / "data" / "raw" / "semeval"
+DATA_DIR = Path(__file__).parent.parent.parent / "data" / "raw" / "semeval"
 SPLIT_FILES = {
     "train": "Restaurants_Train_v2.xml",
     "test": "Restaurants_Test_Data_Gold.xml",
