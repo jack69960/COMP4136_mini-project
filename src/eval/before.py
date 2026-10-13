@@ -12,6 +12,8 @@ from src.data.atsa import AtsaRow
 from src.data.tokenize import format_aspect_pair, preprocess
 
 LABELS = ("negative", "neutral", "positive")
+EXTRA_LABELS = ("conflict",)  # SemEval-only 4th class (two-stage model); 3-label checkpoints never emit it
+KNOWN = LABELS + EXTRA_LABELS
 
 
 def condition1_text(row: AtsaRow) -> str:
@@ -27,7 +29,7 @@ def condition2_text(row: AtsaRow) -> str:
 def normalize_label(raw: str) -> str:
     """Map a config.id2label string to our labels; positional names rejected."""
     label = raw.lower()
-    if label not in LABELS:
+    if label not in KNOWN:
         raise ValueError(
             f"unknown label {raw!r}: resolve via config.id2label, never by array position"
         )

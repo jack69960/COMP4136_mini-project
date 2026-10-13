@@ -15,7 +15,7 @@ from src.data.mams import load_mams_atsa
 from src.data.semeval import load_semeval2014_restaurants
 from src.data.tweeteval import load_tweeteval_sentiment
 from src.eval.before import condition1_text, condition2_text, run_condition
-from src.eval.metrics import bootstrap_ci, evaluate
+from src.eval.metrics import all_aspects_correct, bootstrap_ci, evaluate
 from src.eval.predictor import TorchPredictor
 
 RESULTS = Path("results")
@@ -48,9 +48,9 @@ def dataset_split(dataset: str, split: str) -> tuple[list[AtsaRow], str]:
     raise ValueError(f"unknown dataset {dataset!r}")
 
 
-def build_row(condition: int, dataset: str, split: str, n: int, report: dict) -> dict:
+def build_row(condition: int, dataset: str, split: str, n: int, report: dict, seed: int | None = None) -> dict:
     """One JSONL row: identity + rounded headline metrics (CM stays in full reports)."""
-    return {
+    row = {
         "condition": condition,
         "dataset": dataset,
         "split": split,
@@ -59,6 +59,33 @@ def build_row(condition: int, dataset: str, split: str, n: int, report: dict) ->
         "macro_f1": round(report["macro_f1"], 4),
         "per_class": report["per_class"],
     }
+    if seed is not None:
+        row["seed"] = seed  # after-rows: which fine-tune seed produced this
+    return row
+
+
+def score_split(
+    rows: list[AtsaRow],
+    text_fn: Callable[[AtsaRow], str],
+    predictor: Any,
+) -> tuple[list[str], list[str], dict, tuple[float, float]]:
+    """Score one (condition, dataset) slice — the shared before/after pipeline."""
+    golds, preds = run_condition(rows, text_fn, predictor)
+    return golds, preds, evaluate(golds, preds), bootstrap_ci(golds, preds)
+
+
+def extra_row_fields(
+    dataset: str,
+    rows: list[AtsaRow],
+    golds: list[str],
+    preds: list[str],
+    ci: tuple[float, float],
+) -> dict:
+    """Row fields both runners log beyond build_row's identity+metrics."""
+    fields: dict = {"ci_macro_f1": [round(ci[0], 4), round(ci[1], 4)]}
+    if dataset != "tweeteval":  # ATSA-only stricter rate (plan.md 3.4)
+        fields["all_aspects_correct"] = round(all_aspects_correct([r.sentence_id for r in rows], golds, preds), 4)
+    return fields
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -71,17 +98,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def merge_rows(path: Path, new_rows: list[dict]) -> None:
-    """Last write wins per (condition, dataset, split): stale rows are dropped.
+    """Last write wins per run identity: stale rows are dropped.
 
-    Re-running after a fix must never leave the old number in the log next to
-    the fresh one; unrelated rows are preserved untouched.
+    Identity is (condition, method, dataset, split, seed): `condition` for the
+    before/after conditions, `method` for baselines such as tfidf_lr, so a
+    rerun never leaves the old number next to the fresh one and unrelated rows
+    (including other methods and seeds) are preserved untouched.
     """
-    keys = {(r["condition"], r["dataset"], r["split"]) for r in new_rows}
+    keys = {(r.get("condition"), r.get("method"), r["dataset"], r["split"], r.get("seed")) for r in new_rows}
     kept: list[dict] = []
     if path.exists():
         for line in path.read_text().splitlines():
             old = json.loads(line)
-            if (old.get("condition"), old.get("dataset"), old.get("split")) not in keys:
+            if (old.get("condition"), old.get("method"), old.get("dataset"), old.get("split"), old.get("seed")) not in keys:
                 kept.append(old)
     path.write_text("".join(json.dumps(r) + "\n" for r in kept + new_rows))
 
@@ -102,11 +131,9 @@ def main(argv: list[str] | None = None, predictor_factory: Callable[[], Any] = T
     RESULTS.mkdir(exist_ok=True)
     new_rows: list[dict] = []
     for condition in args.conditions:
-        golds, preds = run_condition(rows, CONDITION_TEXTS[condition], predictor)
-        report = evaluate(golds, preds)
-        ci = bootstrap_ci(golds, preds)
+        golds, preds, report, ci = score_split(rows, CONDITION_TEXTS[condition], predictor)
         row = build_row(condition, args.dataset, split, len(rows), report)
-        row["ci_macro_f1"] = [round(ci[0], 4), round(ci[1], 4)]
+        row.update(extra_row_fields(args.dataset, rows, golds, preds, ci))
         new_rows.append(row)
         print(f"  cond{condition}: acc={row['accuracy']} macro_f1={row['macro_f1']} ci={row['ci_macro_f1']}")
     merge_rows(RESULTS / "before.jsonl", new_rows)

@@ -5,6 +5,7 @@ tokenizer/model on a couple of rows (the heavy path is smoke-tested separately).
 """
 
 import unittest
+import unittest.mock
 
 from src.data.tokenize import CHECKPOINT
 from src.eval.predictor import (
@@ -31,6 +32,15 @@ class TestLabelsFromConfig(unittest.TestCase):
         # then ValueError, not a silent mislabel
         with self.assertRaises(ValueError):
             labels_from_config({0: "LABEL_0", 1: "LABEL_1", 2: "LABEL_2"})
+
+    def test_conflict_label_accepted_for_two_stage_head(self):
+        # given a 4-label two-stage transfer checkpoint (SemEval conflict class)
+        # when labels are resolved
+        # then conflict is the fourth label; 3-label checkpoints are unchanged
+        self.assertEqual(
+            labels_from_config({0: "negative", 1: "neutral", 2: "positive", 3: "conflict"}),
+            ("negative", "neutral", "positive", "conflict"),
+        )
 
     def test_gap_in_label_ids_rejected(self):
         # given id2label missing an id (e.g. a 2-label checkpoint by mistake)
@@ -59,12 +69,24 @@ class TestResolveDevice(unittest.TestCase):
         self.assertIn(resolve_device(), ("cuda", "mps", "cpu"))
 
     def test_priority_is_cuda_over_mps_over_cpu(self):
-        # given availability combinations (forced, no hardware required)
+        # given availability combinations (monkeypatched, no hardware needed)
         # when the device is resolved
         # then the documented priority holds
-        self.assertEqual(resolve_device({"cuda": True, "mps": True}), "cuda")
-        self.assertEqual(resolve_device({"cuda": False, "mps": True}), "mps")
-        self.assertEqual(resolve_device({"cuda": False, "mps": False}), "cpu")
+        with (
+            unittest.mock.patch("torch.cuda.is_available", return_value=True),
+            unittest.mock.patch("torch.backends.mps.is_available", return_value=True),
+        ):
+            self.assertEqual(resolve_device(), "cuda")
+        with (
+            unittest.mock.patch("torch.cuda.is_available", return_value=False),
+            unittest.mock.patch("torch.backends.mps.is_available", return_value=True),
+        ):
+            self.assertEqual(resolve_device(), "mps")
+        with (
+            unittest.mock.patch("torch.cuda.is_available", return_value=False),
+            unittest.mock.patch("torch.backends.mps.is_available", return_value=False),
+        ):
+            self.assertEqual(resolve_device(), "cpu")
 
 
 class TestTorchPredictor(unittest.TestCase):

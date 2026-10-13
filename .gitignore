@@ -228,10 +228,6 @@ data/raw/**
 !data/raw/*/LICENSE*
 !data/raw/*/mapping.txt
 !data/raw/*/README-source.txt
-data/processed/*
-!data/processed/.gitkeep
 
 # Experiment outputs (per-run local artifacts; report tables live in the report)
 results/
-runs/
-checkpoints/

@@ -11,15 +11,12 @@ from src.data.tokenize import CHECKPOINT, load_tokenizer
 from src.eval.before import normalize_label
 
 
-def resolve_device(force: dict | None = None) -> str:
-    """Prefer cuda, then Apple MPS, else CPU. `force` monkeypatches availability in tests."""
-    avail = {
-        "cuda": torch.cuda.is_available(),
-        "mps": torch.backends.mps.is_available(),
-    } if force is None else force
-    for device in ("cuda", "mps"):
-        if avail.get(device):
-            return device
+def resolve_device() -> str:
+    """Prefer cuda, then Apple MPS, else CPU."""
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
     return "cpu"
 
 

@@ -39,7 +39,8 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 - [x] [A] Write `src/eval/metrics.py` (accuracy, macro-F1, per-class, bootstrap CIs, confusion matrix, MAMS all-aspects-correct) — TDD in `tests/test_metrics.py`
 - [x] [B] `src/data/tokenize.py` using template injection: `<sentence> The sentiment towards {aspect} is`; model-card `preprocess()` + a marker-token assert pinning `madeupword0000` to id 50261 (an unused RoBERTa-vocab slot — loading fails loudly if the wrong vocabulary is loaded) — TDD in `tests/test_tokenize.py` (marker verified against the real hub tokenizer)
 - [x] [B] Metrics module gated on dummy predictions **before** any training runs — majority-class dummy on MAMS train: acc 0.4507, macro-F1 0.2071, CI (0.204, 0.210); matches plan.md §3.4's "majority baseline ≈45%"
-- [ ] [B] Verify SemEval-2014 conflict handling and record how the 4th classifier weight is initialised
+- [x] [B] Verify SemEval-2014 conflict handling and record how the 4th classifier weight is initialised
+  - Recorded Oct 13: `src/train/train_transfer.py` expands the head to 4 labels in place (learned 3 rows kept), fourth weight init default `"mean"` (mean of the learned rows, no RNG); `"zeros"`/`"random"` (seeded) available; conflict rows stay in training, scoring excludes them (decision B); smoke passed end-to-end through `run_after semeval`
 - Done when: 3 dataset loaders agree on splits and label sets; tokenizer guard passes; dummy metrics computed.
 
 ---
@@ -53,8 +54,12 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
   - Tester gate (self-run, Oct 12): fixed stale duplicate rows in `results/before.jsonl` (last-write-wins `merge_rows`), added tweeteval cond-2 guard, verified truncation margin 101/512 tokens (pin in `tests/test_tokenize.py`)
   - Decision B (Oct 12): SemEval conflict rows excluded from all scoring — test n = 1,120, macro-F1 moved 0.5257→0.7059; training keeps all 4 labels (plan.md §3.4)
 - [ ] [A] Condition 3 — after, Trainer fine-tune on MAMS train, all-A-tagged template inputs, resumable checkpoints, seeds run as separate sessions
-- [ ] [B] Same 2 seeds on the TF-IDF+LR baseline if time allows
-- [ ] [A+B] Start Background drafting (A pt1, B pt2)
+  - Training script landed Oct 13: `src/train/train_mams.py` (epoch checkpoints, `--seed`, `--resume-from-checkpoint`, TDD in `tests/test_train_mams.py`) + `src/eval/run_after.py` scores a fine-tuned checkpoint into `results/after.jsonl` keyed by seed (condition-2 template for mams/semeval, sentence-only for tweeteval); smoke passed locally (256 rows, MPS); Colab runbook at `notebooks/colab_phase2.ipynb` (data fetch + checksum verify, per-seed cells, Drive snapshots); seed runs still pending
+  - Both runners also log the plan §3.4 all-aspects-correct rate for ATSA datasets (backfilled into existing before-rows): cond1 mams = 0.0 — sentence-only input repeats one text per sentence, so mixed-polarity sentences are structurally unreachable; cond2 = 0.024
+- [x] [B] Same 2 seeds on the TF-IDF+LR baseline if time allows
+  - Landed Oct 13: `src/train/tfidf_baseline.py` (condition-2 template, same macro-F1 headline, TDD in `tests/test_tfidf_baseline.py`), added `scikit-learn`; results in `results/baseline.jsonl` — mams/test 0.6244 both seeds, semeval/test 0.4978 (seeds identical at this scale). Key reading: the linear baseline beats the *frozen* model on MAMS by 12.6 pts, so the fine-tuned number must clear 0.6244
+- [x] [A+B] Start Background drafting (A pt1, B pt2)
+  - Draft on disk Oct 13: `report/background.md` (A: sec 1-3 datasets/classical baselines; B: sec 4-5 protocol/status), 6 references verified from source; port to the released course template
 - Done when: results-log row exists for every (condition, seed, dataset); Background drafting underway.
 
 ---
@@ -62,6 +67,7 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 ## Phase 3 — Transfer + forgetting (Nov 5–11, quiz week — light)
 
 - [ ] [B] Forgetting: TweetEval test before vs after (same `preprocess()`; note 48.3% neutral, so a no-drop is weak evidence)
+  - Tooling landed Oct 13: `src/eval/error_diff.py` (fixed/persisting/newly_introduced taxonomy over `src/eval/dump_run.py` dumps, key-checked alignment), TDD'd; both exercised live on the before-side (2456 rows)
 - [ ] [B] Two-stage transfer: MAMS checkpoint → add 4th label weight → fine-tune on SemEval-2014 train
 - [ ] [A] Run best checkpoint through SemEval-2014 test (decision B: conflict rows excluded from scoring); confusion matrix + per-class reports
 - [ ] [A] Optional: data-size curve 100 / 1000 / full at 2 seeds; TF-IDF + LR reference
@@ -74,6 +80,7 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 - [ ] [A] Error taxonomy: multi-aspect conflict, implicit aspects, neutral-vs-mild, negation, sarcasm — label ~50 errors, split fixed / persisting / newly introduced
 - [ ] [A] Choose real reviews for case study (restaurants, multi-aspect sentences)
 - [ ] [B] Build demo: run best model on case-study set, show aspect-level output
+  - `src/eval/demo.py` landed Oct 13 (JSONL case file, per-aspect verdicts vs gold); `report/case_study.jsonl` seeded with 3 real multi-aspect SemEval reviews; frozen-model demo run: 8/9 vs gold, misses "decent menu" (positive)
 - [ ] [A] Draft Abstract, Background 1, Experiments setup, References (IEEE)
 - [ ] [B] Draft Background 2, Methodology, results, Case Study
 - Done when: full report draft on disk; neither table's headline metric is accuracy.

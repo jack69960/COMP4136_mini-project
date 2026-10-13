@@ -33,12 +33,13 @@ onsite presentation (Nov 23/26).
 
 - `plan.md` / `tasks.md` / `CONTEXT.md` / `GAPS.md` — protocol source of truth, phased progress, glossary of settled decisions, open gaps
 - `src/data/` — dataset loaders (`mams`, `semeval`, `tweeteval`), shared ATSA parser, tokenizer utils
-- `src/eval/` — metrics module, before-conditions (`before.py`), frozen-checkpoint predictor (`predictor.py`), runner `run_before.py` (appends `results/before.jsonl`)
-- `src/` root — training scripts land here as `src/train_*.py` when Phase 2 needs them
+- `src/train/` — fine-tuning (`train_mams.py` condition 3, `train_transfer.py` two-stage), `tfidf_baseline.py` classical reference
+- `src/eval/` — metrics, before/after runners (`run_before.py`, `run_after.py`), predictor (3- and 4-label heads), analysis (`dump_run.py` per-row dumps, `error_diff.py` fixed/persisting/new taxonomy), `demo.py`
+- `notebooks/` — Colab runbook (`colab_phase2.ipynb`: verified data fetch, per-seed sessions, Drive snapshots)
+- `report/` — working draft (`background.md`; `case_study.jsonl` = MAMS reviews only — SemEval text is MS-NC-NoReD, local-only)
 - `tests/` — TDD gate: failing test before new logic (RULES.md #1)
 - `data/raw/<dataset>/` — fetched data + `SHA256SUMS` + `LICENSE`
-- `data/processed/` — cleaned splits
-- `results/` — one results-log row per (condition, seed, dataset)
+- `results/` — results logs: `before.jsonl` (conditions 1-2), `after.jsonl` (condition 3, seed-keyed), `baseline.jsonl` (method: tfidf_lr), `dump.jsonl` (per-row error detail); all gitignored
 - `report/`, `slides/` — deliverables (PDF by Nov 20, 5pm)
 
 ## Data policy

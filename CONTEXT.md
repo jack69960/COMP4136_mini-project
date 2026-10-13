@@ -25,6 +25,14 @@ lands here; when a gap closes it leaves `GAPS.md`.
 - **Canary guard** — a pinned tokenizer marker that fails loudly if the wrong
   vocabulary is ever loaded (that failure would otherwise silently shift every
   token id and corrupt all numbers).
+- **TF-IDF + LR baseline** — the plan-optional classical reference: TF-IDF
+  features over the same condition-2 template inputs through logistic
+  regression, same macro-F1 headline. Its rows go to `results/baseline.jsonl`
+  keyed by `method: tfidf_lr` (+ seed), kept apart from condition rows.
+- **Two-stage transfer** — the SemEval model: fine-tune on MAMS with a
+  3-label head, then expand the head in place to 4 labels and train on
+  SemEval train. The fourth (conflict) weight is initialised as the mean of
+  the three learned rows — recorded decision, no RNG to seed.
 
 ## Datasets (plan.md 3.2)
 

@@ -2,7 +2,10 @@
 
 import unittest
 
-from src.eval.run_before import build_row, dataset_split, parse_args
+from src.data.atsa import AtsaRow
+from src.eval.before import condition2_text
+from src.eval.run_before import build_row, dataset_split, merge_rows, parse_args
+from tests.stubs import StubPredictor
 
 
 class TestBuildRow(unittest.TestCase):
@@ -30,6 +33,57 @@ class TestBuildRow(unittest.TestCase):
         self.assertEqual(row["accuracy"], 0.49)
         self.assertEqual(row["per_class"], {"neutral": {"f1": 0.5}})
         self.assertNotIn("confusion_matrix", row)  # logged separately, too noisy per class
+
+    def test_optional_seed_key(self):
+        # given after-rows must record which seed produced them
+        # when build_row is called with a seed
+        # then the row carries it (and omits it for before-rows)
+        report = {"accuracy": 0.5, "macro_f1": 0.5, "per_class": {}}
+        self.assertEqual(build_row(3, "mams", "test", 3, report, seed=1)["seed"], 1)
+        self.assertNotIn("seed", build_row(1, "mams", "test", 3, report))
+
+
+class TestMergeRows(unittest.TestCase):
+    def test_seed_extends_the_key(self):
+        # given rows differing only by seed (same condition/dataset/split)
+        # when a fresh row for the same key is merged in
+        # then all three survive: each seed is its own experiment, last write wins per seed
+        import json
+        import tempfile
+        from pathlib import Path
+
+        fresh = {"condition": 3, "dataset": "mams", "split": "test", "seed": 0, "n": 3}
+        existing = [
+            {"condition": 3, "dataset": "mams", "split": "test", "seed": 0, "n": 1},
+            {"condition": 3, "dataset": "mams", "split": "test", "seed": 1, "n": 2},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "after.jsonl"
+            merge_rows(out, existing)
+            merge_rows(out, [fresh])
+            kept = [r for r in map(json.loads, out.read_text().splitlines())]
+        self.assertEqual([r["n"] for r in kept], [2, 3])  # seed-0 rewritten last, seed-1 untouched
+
+    def test_method_extends_the_key(self):
+        # given a condition row and a baseline row on the same (dataset, split, seed=0)
+        # when both merged (baseline rows carry method, not condition)
+        # then they coexist: a rerun of either replaces only its own row
+        import json
+        import tempfile
+        from pathlib import Path
+
+        cond_row = {"condition": 3, "dataset": "mams", "split": "test", "seed": 0, "n": 1336}
+        baseline = {"method": "tfidf_lr", "dataset": "mams", "split": "test", "seed": 0, "n": 1120}
+        baseline_fresh = {"method": "tfidf_lr", "dataset": "mams", "split": "test", "seed": 0, "n": 999}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "after.jsonl"
+            merge_rows(out, [cond_row])
+            merge_rows(out, [baseline])
+            merge_rows(out, [baseline_fresh])
+            kept = [r for r in map(json.loads, out.read_text().splitlines())]
+        self.assertEqual(len(kept), 2)
+        self.assertIn(cond_row, kept)
+        self.assertEqual([r["n"] for r in kept if "method" in r], [999])  # replaced, not duplicated
 
 
 class TestDatasetSplit(unittest.TestCase):
@@ -73,13 +127,42 @@ class TestParseArgs(unittest.TestCase):
         self.assertEqual(args.split, "val")
 
 
-class _StubPredictor:
-    """Deterministic stand-in: every text maps to 'neutral'."""
+class TestScoreSplit(unittest.TestCase):
+    def test_returns_aligned_golds_preds_report_and_ci(self):
+        # given three MAMS rows and a stub predictor
+        # when the slice is scored through the shared helper
+        # then golds/preds align with the rows, report has both metrics,
+        # and ci is a 2-tuple of floats
+        from src.data.mams import load_mams_atsa
+        from src.eval.run_before import score_split
 
-    device = "stub"
+        rows = load_mams_atsa("test")[:3]
+        golds, preds, report, ci = score_split(rows, condition2_text, StubPredictor())
+        self.assertEqual(len(golds), 3)
+        self.assertEqual(preds, ["neutral"] * 3)
+        self.assertIn("macro_f1", report)
+        self.assertIn("accuracy", report)
+        self.assertEqual(len(ci), 2)
+        self.assertLessEqual(ci[0], ci[1])
 
-    def __call__(self, texts: list[str]) -> list[str]:
-        return ["neutral"] * len(texts)
+    def test_extra_row_fields_atsa_vs_tweeteval(self):
+        # given an ATSA dataset and a tweet dataset
+        # when the shared extra row fields are built
+        # then ATSA rows carry the all-aspects-correct rate too, tweet rows
+        # only the CI (grouping by sentence would fake a metric there)
+        from src.data.mams import load_mams_atsa
+        from src.eval.run_before import extra_row_fields
+
+        rows = load_mams_atsa("test")[:6]
+        golds = [r.polarity for r in rows]
+        fields = extra_row_fields("mams", rows, golds, ["neutral"] * 6, (0.123456, 0.234567))
+        self.assertEqual(fields["ci_macro_f1"], [0.1235, 0.2346])
+        self.assertIn("all_aspects_correct", fields)
+
+        tweet_rows = [AtsaRow(i, "t", "t", "neutral", 0, 0) for i in range(3)]
+        fields = extra_row_fields("tweeteval", tweet_rows, ["neutral"] * 3, ["neutral"] * 3, (0.1, 0.2))
+        self.assertNotIn("all_aspects_correct", fields)
+        self.assertEqual(fields["ci_macro_f1"], [0.1, 0.2])
 
 
 class TestMain(unittest.TestCase):
@@ -96,7 +179,7 @@ class TestMain(unittest.TestCase):
             if seed_lines:
                 out.write_text("".join(json.dumps(r) + "\n" for r in seed_lines))
             with patch.object(run_before, "RESULTS", Path(tmp)):
-                run_before.main(argv, predictor_factory=lambda: _StubPredictor())
+                run_before.main(argv, predictor_factory=lambda: StubPredictor())
             return [json.loads(line) for line in out.read_text().splitlines()]
 
     def test_writes_jsonl_rows_per_condition(self):
@@ -138,8 +221,22 @@ class TestMain(unittest.TestCase):
                 self.assertRaises(ValueError):
             run_before.main(
                 ["tweeteval", "--limit", "3"],
-                predictor_factory=lambda: _StubPredictor(),
+                predictor_factory=lambda: StubPredictor(),
             )
         # and condition 1 alone is accepted (the forgetting sweep)
         rows = self._run(["tweeteval", "--split", "test", "--limit", "3", "--conditions", "1"])
         self.assertEqual([r["condition"] for r in rows], [1])
+
+    def test_mams_rows_carry_all_aspects_correct(self):
+        # given MAMS sentences carry several aspect terms (plan.md 3.4 stricter rate)
+        # when a before-run scores MAMS
+        # then each row also carries the all-aspects-correct rate, grouped by sentence
+        rows = self._run(["mams", "--split", "test", "--limit", "12", "--conditions", "1"])
+        self.assertIn("all_aspects_correct", rows[0])
+
+    def test_tweeteval_rows_omit_all_aspects_correct(self):
+        # given tweeteval rows have one label per tweet (grouping is a no-op there)
+        # when the forgetting sweep runs
+        # then the row omits the rate (it would just duplicate accuracy)
+        rows = self._run(["tweeteval", "--split", "test", "--limit", "3", "--conditions", "1"])
+        self.assertNotIn("all_aspects_correct", rows[0])

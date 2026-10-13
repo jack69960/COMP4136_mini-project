@@ -62,6 +62,8 @@ Cite the model card and the TimeLMs paper. Avoid checkpoints already trained on 
 
 **SemEval-2014 Task 4 (to be verified in Phase 1).** Aspect-term level, with a fourth `conflict` polarity for genuinely mixed sentiment. Handling: **keep `conflict` as its own fourth class**, which requires a separate 4-label classifier head. Because the base model has a 3-label head and MAMS has only 3 labels, the transfer model is built **two-stage**: fine-tune the base checkpoint on MAMS with a 3-label head, then add a fourth classifier weight and continue training on the SemEval-2014 train split with 4 labels. Record which split was used and how the fourth weight was initialised.
 
+*Recorded Oct 13 (`src/train/train_transfer.py`):* the head is expanded in place on `classifier.out_proj`, the three learned rows are kept, and the fourth (conflict) weight is initialised as the **mean of the three learned rows** (deterministic, no RNG); `zeros` and seeded `random` are available as comparison inits. The second stage trains on the SemEval train split including conflict rows; Decision B (§3.4) excludes them from scoring only.
+
 **TweetEval sentiment (verified).** Splits are `datasets/sentiment/{train,val,test}_{text,labels}.txt`. Label ids are `0/1/2 = negative/neutral/positive`, which matches the model card, so no remapping is needed. Note that `val_text.txt` is CSV-quoted while `test_text.txt` is not, so the loader must handle both.
 
 **Contamination check for the forgetting test.** The chosen checkpoint was fine-tuned on the TweetEval sentiment benchmark, so verify that the test split was never used for training: the TweetEval benchmark uses fixed train/validation/test splits and publishes test-set scores (TimeLMs-2021 sentiment 73.7), so the test split is held out. Record this check and its evidence in the report rather than assuming it.
@@ -84,6 +86,8 @@ Chosen over RoBERTa's native text-pair convention because the checkpoint was tra
 2. Before fine-tuning, sentence + aspect with the template above, although the model was not trained for it.
 3. After fine-tuning (Hugging Face Trainer): same template input, trained on the MAMS ATSA train slice, with seeds repeated.
 4. Optional: data-size curve and a TF-IDF + logistic regression reference.
+
+*Landed Oct 13:* the TF-IDF+LR reference is built (`src/train/tfidf_baseline.py`, condition-2 template inputs, same macro-F1 headline) and scored on MAMS 0.6244 / SemEval 0.4978. The data-size curve is still open.
 5. Optional alternative: an instruction-tuned LLM with TRL (LoRA/QLoRA) if the group wants an LLM variant.
 
 **Compute constraint (Colab free tier, T4).** A RoBERTa-base 3-class run over ~11k MAMS-ATSA train instances takes roughly 30-60 minutes on a T4, so the full matrix is feasible, but only with checkpoint discipline:
