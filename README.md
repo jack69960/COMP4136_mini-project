@@ -1,7 +1,7 @@
 # COMP4136 Mini-Project — Aspect-Aware Sentiment Analysis
 
-> Internal working notes for group members only — not part of the submission,
-> not for redistribution. This file is gitignored and never pushed.
+> Shared working notes for the group and markers: this file is tracked in git.
+> The graded deliverables are the report and slides PDFs, not this repo.
 
 ## Purpose
 
@@ -42,11 +42,55 @@ onsite presentation (Nov 23/26).
 - `results/` — results logs: `before.jsonl` (conditions 1-2), `after.jsonl` (condition 3, seed-keyed), `baseline.jsonl` (method: tfidf_lr), `dump.jsonl` (per-row error detail); all gitignored
 - `report/`, `slides/` — deliverables (PDF by Nov 20, 5pm)
 
+## Reproduce (clone to numbers)
+
+```
+git clone https://github.com/jack69960/COMP4136_mini-project.git
+cd COMP4136_mini-project
+uv sync
+uv run python -m src.data.download     # ~12 pinned files, byte-verified (see Data policy)
+
+# Before: frozen checkpoint through conditions 1+2 -> results/before.jsonl
+uv run python -m src.eval.run_before mams
+uv run python -m src.eval.run_before semeval
+
+# Classical TF-IDF + LR reference -> results/baseline.jsonl
+uv run python -m src.train.tfidf_baseline mams
+uv run python -m src.train.tfidf_baseline semeval
+
+# Fine-tune condition 3 (defaults: 3 epochs, lr 2e-5, batch 32) -> results/after.jsonl
+uv run python -m src.train.train_mams --seed 0                                   # -> results/checkpoints/mams-seed0
+uv run python -m src.eval.run_after results/checkpoints/mams-seed0 mams
+uv run python -m src.eval.run_after results/checkpoints/mams-seed0 tweeteval     # forgetting probe (cond-1 text)
+
+# Transfer: 4-label head fine-tuned on SemEval from a MAMS checkpoint
+uv run python -m src.train.train_transfer --base results/checkpoints/mams-seed0 --seed 0
+uv run python -m src.eval.run_after results/checkpoints/transfer-seed0 semeval
+
+# Error analysis + case study
+uv run python -m src.eval.dump_run before:mams mams --condition 2
+uv run python -m src.eval.dump_run after:mams-seed0 mams --checkpoint results/checkpoints/mams-seed0 --condition 2
+uv run python -m src.eval.error_diff --before before:mams --after after:mams-seed0
+uv run python -m src.eval.demo
+```
+
+The base checkpoint downloads itself from Hugging Face on first use. Real
+training runs go to the free Colab T4 (`notebooks/colab_phase2.ipynb`: 3 seeds,
+TweetEval sweep); locally use `--limit 256` for smoke runs. All numbers land in
+gitignored `results/*.jsonl`, one row per (condition, method, dataset, split, seed).
+
 ## Data policy
 
 Raw dataset files are **gitignored** (`.gitignore`, "Datasets" section): they are large and
-re-fetchable. Each `data/raw/<dataset>/` dir keeps `SHA256SUMS` + the licence record; re-download
-and verify checksums before running. MAMS ATSA is pinned at 11,186 / 1,332 / 1,336 aspect terms
+re-fetchable. Re-create the whole tree with one command (URLs pinned to immutable revisions;
+every file is byte-verified against the committed `SHA256SUMS` before it lands):
+
+```
+uv run python -m src.data.download          # fetch missing/corrupt files
+uv run python -m src.data.download --check  # verify local files against the pins, no network
+```
+
+MAMS ATSA is pinned at 11,186 / 1,332 / 1,336 aspect terms
 (train/val/test), neutral 45.1% — majority-class accuracy ≈45% is why macro-F1 leads every table.
 
 **Licence asymmetry matters** (plan.md §3.2): MAMS is Apache-2.0 (re-fetch + redistribute OK),

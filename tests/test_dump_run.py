@@ -48,6 +48,14 @@ class TestParseArgs(unittest.TestCase):
         self.assertEqual(args.identity, "before:mams-seed0")
         self.assertEqual(args.dataset, "mams")
         self.assertEqual(args.condition, 2)
+        self.assertIsNone(args.checkpoint)  # default: frozen base checkpoint
+
+    def test_checkpoint_flag_captured(self):
+        # given a fine-tuned checkpoint dir
+        # when parsed
+        # then it is captured for the after-model dump
+        args = parse_args(["after:mams-seed0", "mams", "--checkpoint", "results/checkpoints/mams-seed0"])
+        self.assertEqual(args.checkpoint, "results/checkpoints/mams-seed0")
 
     def test_condition_1_allowed(self):
         args = parse_args(["before:tweeteval", "tweeteval", "--condition", "1"])
@@ -81,3 +89,22 @@ class TestMain(unittest.TestCase):
         self.assertEqual(len(records), 4)
         self.assertTrue(all(r["run"] == "stub:run" for r in records))
         self.assertTrue(all("pred" in r and "gold" in r and "ok" in r for r in records))
+
+    def test_checkpoint_flag_reaches_the_predictor(self):
+        # given --checkpoint for an after-model dump
+        # when main builds its default predictor factory
+        # then TorchPredictor is constructed with that checkpoint
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from src.eval import dump_run
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(dump_run, "RESULTS", Path(tmp)),
+            patch.object(dump_run, "TorchPredictor") as fake_cls,
+        ):
+            fake_cls.return_value = StubPredictor()
+            dump_run.main(["after:mams-seed0", "mams", "--checkpoint", "results/checkpoints/mams-seed0", "--limit", "2"])
+        fake_cls.assert_called_once_with("results/checkpoints/mams-seed0")

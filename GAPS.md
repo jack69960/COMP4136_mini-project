@@ -40,8 +40,10 @@ that closes leaves this file.
 - [ ] `results/before.jsonl` is gitignored and lives on one machine; every
   number is regenerable (~10 min) but back the file up to Drive once Drive
   exists
-- [ ] Raw datasets are gitignored and re-fetched per `SHA256SUMS`; the
-  SemEval XMLs must never leave members' machines (MS-NC-NoReD licence)
+- [ ] Raw datasets are gitignored and re-fetched per `SHA256SUMS` — re-fetch
+  script landed Oct 13: `uv run python -m src.data.download` (revision-pinned
+  URLs, byte-verified, `--check` works offline). The SemEval XMLs still must
+  never leave members' machines (MS-NC-NoReD licence)
 
 ## Deferred (recorded, not dropped)
 
@@ -51,8 +53,6 @@ that closes leaves this file.
   `"zeros"` and seeded `"random"` available
 - [ ] TRL/LoRA LLM variant (plan.md 3.3 #5) — revisit only after core
   experiments answer the research questions
-- [x] Error taxonomy tooling — `src/eval/dump_run.py` + `src/eval/error_diff.py` (fixed/persisting/newly_introduced, key-checked) landed Oct 13; labelling the ~50 errors and picking the final case reviews still need the after-rows
-- [ ] SemEval laptops domain — optional transfer extension
 - [x] Error taxonomy tooling — `src/eval/dump_run.py` + `src/eval/error_diff.py` (fixed/persisting/newly_introduced, key-checked) landed Oct 13; labelling the ~50 errors and picking the final case reviews still need the after-rows
 - [ ] SemEval laptops domain — optional transfer extension
 - [ ] Case-study file licence: committed example (`report/case_study.jsonl`) is MAMS-sourced on purpose — SemEval text is MS-NC-NoReD and must stay out of the public repo; Phase-4 SemEval-derived cases stay local-only
