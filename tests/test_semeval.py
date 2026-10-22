@@ -1,7 +1,7 @@
 """SemEval-2014 Task 4 restaurants loader tests. Given/when/then per row.
 
 Same ATSA XML shape as MAMS (sentence/text/aspectTerms), but the label set is
-four classes: MAMS has no conflict, SemEval does (plan.md 3.2).
+four classes: MAMS has no conflict, SemEval does.
 """
 
 import unittest
@@ -50,7 +50,7 @@ class TestLoadSemEval2014Restaurants(unittest.TestCase):
                 )
 
     def test_conflict_is_a_fourth_class(self):
-        # MAMS has no conflict class; SemEval does (plan.md 3.2, 3.3)
+        # MAMS has no conflict class; SemEval does
         # given the term-level labels of both splits
         # when collected
         polarities = {

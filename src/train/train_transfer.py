@@ -1,12 +1,12 @@
 """Two-stage transfer: expand a MAMS-fine-tuned 3-label head to 4 labels and
-train on SemEval-2014 train (plan.md 3.2, 3.3 — the Phase-1 leftover item).
+train on SemEval-2014 train.
 
 The head is expanded rather than re-initialised (HF's
 ignore_mismatched_sizes would drop the three learned rows). The conflict row
 is appended with a RECORDED init: default "mean", the mean of the three
 learned rows, which needs no RNG and therefore no seed bookkeeping; "zeros"
 and "random" (seeded) are available for comparison. Training keeps all four
-labels — Decision B excludes conflict rows from *scoring* only, and
+labels — conflict rows are excluded from *scoring* only, and
 `src/eval/run_after.py` already filters them for evaluation.
 
 Usage: uv run python -m src.train.train_transfer --base results/checkpoints/mams-seed0 --out results/checkpoints/transfer-seed0
@@ -24,7 +24,7 @@ from transformers import (
 )
 
 from src.data.semeval import load_semeval2014_restaurants
-from src.data.tokenize import CHECKPOINT, load_tokenizer
+from src.data.tokenize import load_tokenizer, model_kwargs
 from src.eval.predictor import labels_from_config
 from src.train.train_mams import build_examples
 
@@ -78,7 +78,7 @@ def attach_head(model, init: str = "mean", seed: int = 0) -> dict[str, int]:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", default=CHECKPOINT, help="3-label base checkpoint (MAMS-fine-tuned or the frozen hub id)")
+    parser.add_argument("--base", required=True, help="3-label base checkpoint (MAMS-fine-tuned or the frozen hub id)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--lr", type=float, default=2e-5)
@@ -89,16 +89,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--resume-from-checkpoint", action="store_true")
     args = parser.parse_args(argv)
     if args.output_dir is None:
-        args.output_dir = Path(f"results/checkpoints/transfer-seed{args.seed}")
+        args.output_dir = (
+            Path(f"results/checkpoints/transfer-smoke{args.seed}")
+            if args.limit
+            else Path(f"results/checkpoints/transfer-seed{args.seed}")
+        )
     return args
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     tokenizer = load_tokenizer(args.base)
-    model = AutoModelForSequenceClassification.from_pretrained(args.base)
+    model = AutoModelForSequenceClassification.from_pretrained(args.base, **model_kwargs(args.base))
     label_to_id = attach_head(model, args.init_fourth, args.seed)
-    print(f"head expanded to 4 labels, fourth weight init={args.init_fourth!r} (recorded per plan.md 3.2)")
+    print(f"head expanded to 4 labels, fourth weight init={args.init_fourth!r}")
 
     rows = load_semeval2014_restaurants("train")  # all four labels: conflict is trained, not scored
     if args.limit:

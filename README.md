@@ -1,104 +1,208 @@
 # COMP4136 Mini-Project — Aspect-Aware Sentiment Analysis
 
-> Shared working notes for the group and markers: this file is tracked in git.
-> The graded deliverables are the report and slides PDFs, not this repo.
+Shared working repo for the group project. The graded deliverables are the
+report and slides PDFs, not this repo; the code and pinned data here exist so
+every number in them can be regenerated.
 
 ## Purpose
 
-Why this project exists (plan.md §1): general sentiment models output one label
-per sentence, but real opinions are aspect-level — a single restaurant review
-can praise the food, damn the service, and shrug at the prices in one sentence.
-The project asks three questions of a general tweet-sentiment checkpoint
+General sentiment models return one label per text, but opinions are
+aspect-level: a review can praise the food, condemn the service, and shrug at
+the price in one sentence. This project asks three questions of a general
+tweet-sentiment checkpoint
 (`cardiffnlp/twitter-roberta-base-sentiment-latest`):
 
-1. How well does it handle aspect-level sentiment out of the box (MAMS, SemEval-2014)?
-2. How much does aspect-aware fine-tuning help (before vs after)?
-3. How well does the result transfer to another dataset, and does fine-tuning
-   make it forget its original general ability (TweetEval forgetting check)?
+1. How well does it handle aspect-level sentiment out of the box?
+2. How much does aspect-aware fine-tuning on MAMS improve it?
+3. Does the improvement transfer to SemEval-2014 restaurants, and does
+   fine-tuning degrade the model's original TweetEval sentiment ability?
 
-The answers — plus error analysis and a small case study — become the report,
-the slides, and the presentation. This repo is the shared working space where
-both members build on the same pinned data, metrics, and protocol to get there.
+Error analysis and a small case study complement the quantitative results.
 
-## Goal
+## Current status
 
-Answer the research question (plan.md §1): how well does a general sentiment
-model handle aspect-level sentiment, how much does aspect-aware fine-tuning
-help, and how well does the result transfer to another dataset while preserving
-general ability — and turn that into the graded deliverables: report PDF +
-slides PDF (`Group_[number].zip` on Moodle by Nov 20, 5pm) and the 10-minute
-onsite presentation (Nov 23/26).
+`results/before.jsonl` and `results/baseline.jsonl` exist for MAMS and
+SemEval. Fine-tuned MAMS rows, transfer rows, and the TweetEval forgetting
+sweep are not run yet; `results/after.jsonl` and `results/checkpoints/` are
+empty. The frozen results are:
+
+| Run | MAMS macro-F1 | SemEval macro-F1 |
+|---|---|---|
+| Condition 1: sentence only | 0.4847 | 0.7059 |
+| Condition 2: sentence + aspect template | 0.4982 | 0.7002 |
+| TF-IDF + logistic regression | 0.6244 | 0.4978 |
+
+SemEval scores exclude the 14 conflict test rows, so every before/after number
+is computed on the same 1,120-row, 3-class subset. Macro-F1 is the headline
+metric because the neutral class is 45-48% of each test set.
 
 ## Layout
 
-- `plan.md` / `tasks.md` / `CONTEXT.md` / `GAPS.md` — protocol source of truth, phased progress, glossary of settled decisions, open gaps
-- `src/data/` — dataset loaders (`mams`, `semeval`, `tweeteval`), shared ATSA parser, tokenizer utils
-- `src/train/` — fine-tuning (`train_mams.py` condition 3, `train_transfer.py` two-stage), `tfidf_baseline.py` classical reference
-- `src/eval/` — metrics, before/after runners (`run_before.py`, `run_after.py`), predictor (3- and 4-label heads), analysis (`dump_run.py` per-row dumps, `error_diff.py` fixed/persisting/new taxonomy), `demo.py`
-- `notebooks/` — Colab runbook (`colab_phase2.ipynb`: verified data fetch, per-seed sessions, Drive snapshots)
-- `report/` — working draft (`background.md`; `case_study.jsonl` = MAMS reviews only — SemEval text is MS-NC-NoReD, local-only)
-- `tests/` — TDD gate: failing test before new logic (RULES.md #1)
-- `data/raw/<dataset>/` — fetched data + `SHA256SUMS` + `LICENSE`
-- `results/` — results logs: `before.jsonl` (conditions 1-2), `after.jsonl` (condition 3, seed-keyed), `baseline.jsonl` (method: tfidf_lr), `dump.jsonl` (per-row error detail); all gitignored
-- `report/`, `slides/` — deliverables (PDF by Nov 20, 5pm)
+- `src/data/` — dataset loaders (MAMS, SemEval-2014, TweetEval), shared ATSA XML parser, tokenizer and preprocessing utilities
+- `src/train/` — MAMS fine-tuning, two-stage SemEval transfer, TF-IDF + logistic-regression baseline
+- `src/eval/` — metrics, frozen/after runners, per-row dumps, error diff, aspect-level demo
+- `notebooks/colab_runbook.ipynb` — Colab runbook for the training and TweetEval sweeps
+- `report/` — working report draft and case-study examples
+- `tests/` — unit and regression tests
+- `data/raw/<dataset>/` — fetched data, `SHA256SUMS`, licence notes
+- `results/` — JSONL result logs and checkpoints (gitignored)
 
-## Reproduce (clone to numbers)
+## Setup
 
-```
+```bash
 git clone https://github.com/jack69960/COMP4136_mini-project.git
 cd COMP4136_mini-project
 uv sync
-uv run python -m src.data.download     # ~12 pinned files, byte-verified (see Data policy)
+```
 
-# Before: frozen checkpoint through conditions 1+2 -> results/before.jsonl
+Python 3.11+ and [uv](https://docs.astral.sh/uv/) are required. The checkpoint
+downloads from Hugging Face on first use, pinned to revision `3216a57`. Training
+needs a GPU; the frozen evaluation runs on CPU or Apple MPS.
+
+## Data
+
+```bash
+uv run python -m src.data.download          # fetch missing or corrupt files
+uv run python -m src.data.download --check  # verify local files, no network
+```
+
+Every file is fetched from a pinned revision and checked against the committed
+`SHA256SUMS`. MAMS and TweetEval are redistributable; SemEval-2014 is
+MS-NC-NoReD, so its files stay local and are never committed.
+
+## Commands
+
+### 1. Frozen evaluation (conditions 1 and 2)
+
+```bash
 uv run python -m src.eval.run_before mams
 uv run python -m src.eval.run_before semeval
+uv run python -m src.eval.run_before tweeteval --conditions 1
+```
 
-# Classical TF-IDF + LR reference -> results/baseline.jsonl
+Scores the untouched checkpoint. Condition 1 is sentence-only; condition 2
+appends `The sentiment towards <aspect> is`. Both write to
+`results/before.jsonl`. TweetEval has no aspect term, so only condition 1 is
+valid there; its 12.3k-row sweep is best run on Colab. Add `--split val` to
+score the validation split, or `--limit N` for a smoke run.
+
+### 2. Classical baseline
+
+```bash
 uv run python -m src.train.tfidf_baseline mams
 uv run python -m src.train.tfidf_baseline semeval
+```
 
-# Fine-tune condition 3 (defaults: 3 epochs, lr 2e-5, batch 32) -> results/after.jsonl
-uv run python -m src.train.train_mams --seed 0                                   # -> results/checkpoints/mams-seed0
-uv run python -m src.eval.run_after results/checkpoints/mams-seed0 mams
-uv run python -m src.eval.run_after results/checkpoints/mams-seed0 tweeteval     # forgetting probe (cond-1 text)
+Trains TF-IDF + logistic regression on the training split using the same
+condition-2 template input, then scores the test split. Writes
+`results/baseline.jsonl` with `method: tfidf_lr`. This is the supervised
+classical floor, not a fine-tuned transformer.
 
-# Transfer: 4-label head fine-tuned on SemEval from a MAMS checkpoint
+### 3. Fine-tune on MAMS (condition 3)
+
+```bash
+uv run python -m src.train.train_mams --seed 0
+uv run python -m src.train.train_mams --seed 1
+uv run python -m src.train.train_mams --seed 2
+```
+
+Fine-tunes the checkpoint on MAMS ATSA train with the condition-2 template.
+Defaults: 3 epochs, lr 2e-5, batch 32, best epoch selected by validation
+macro-F1, output in `results/checkpoints/mams-seed<seed>/`. Run one seed per
+Colab session. `--resume-from-checkpoint` resumes the newest epoch; `--limit N`
+and `--epochs 1` are for smoke tests.
+
+### 4. After-fine-tuning evaluation
+
+```bash
+uv run python -m src.eval.run_after results/checkpoints/mams-seed0 mams --seed 0
+uv run python -m src.eval.run_after results/checkpoints/mams-seed0 tweeteval --seed 0
+uv run python -m src.eval.run_after results/checkpoints/mams-seed0 semeval --seed 0
+```
+
+Scores a fine-tuned checkpoint into `results/after.jsonl`. MAMS and SemEval use
+the same template as condition 2; TweetEval uses sentence-only input, matching
+condition 1 for the forgetting comparison. The third command is direct
+transfer: the MAMS model is scored on SemEval without any SemEval training. If
+the checkpoint directory does not end in `seed<N>`, pass `--seed` explicitly.
+
+### 5. Two-stage SemEval transfer
+
+```bash
 uv run python -m src.train.train_transfer --base results/checkpoints/mams-seed0 --seed 0
-uv run python -m src.eval.run_after results/checkpoints/transfer-seed0 semeval
+uv run python -m src.eval.run_after results/checkpoints/transfer-seed0 semeval --seed 0
+```
 
-# Error analysis + case study
+Expands the 3-label head to 4 labels in place (the conflict row is the mean of
+the three learned rows), then trains on SemEval train. The second command scores
+the adapted model on SemEval test; this is in-domain after adaptation, so do not
+confuse it with the direct-transfer row from step 4.
+
+### 6. Error analysis
+
+```bash
 uv run python -m src.eval.dump_run before:mams mams --condition 2
 uv run python -m src.eval.dump_run after:mams-seed0 mams --checkpoint results/checkpoints/mams-seed0 --condition 2
 uv run python -m src.eval.error_diff --before before:mams --after after:mams-seed0
-uv run python -m src.eval.demo
 ```
 
-The base checkpoint downloads itself from Hugging Face on first use. Real
-training runs go to the free Colab T4 (`notebooks/colab_phase2.ipynb`: 3 seeds,
-TweetEval sweep); locally use `--limit 256` for smoke runs. All numbers land in
-gitignored `results/*.jsonl`, one row per (condition, method, dataset, split, seed).
+`dump_run` writes one record per aspect with the model input, gold label,
+prediction and correctness to `results/dump.jsonl`. `error_diff` pairs the two
+identities and reports counts of fixed, persisting and newly introduced errors,
+plus a sentence-clustered paired bootstrap interval for the macro-F1 change.
+Both dumps must have the same dataset, split, condition and limit.
+
+### 7. Aspect-level demo
+
+```bash
+uv run python -m src.eval.demo
+uv run python -m src.eval.demo --checkpoint results/checkpoints/mams-seed0 --out results/demo.jsonl
+```
+
+Runs every aspect in `report/case_study.jsonl` through the template and prints
+one verdict per aspect. With no `--checkpoint` it uses the frozen model; for the
+fine-tuned exhibit pass the checkpoint. `--out` writes the table as JSONL.
+
+### 8. Verification gates
+
+```bash
+uv run pytest --cov
+uv run ruff check .
+uv run mypy .
+```
+
+All three must pass before a commit.
+
+## Smoke runs
+
+```bash
+uv run python -m src.eval.run_before mams --limit 3
+uv run python -m src.train.train_mams --limit 256 --epochs 1
+uv run python -m src.eval.run_after results/checkpoints/mams-smoke0 mams --limit 3 --seed 0
+```
+
+Limited runs are tagged with `limit` in the result row and write smoke
+checkpoints under `results/checkpoints/*-smoke*`, so they cannot replace a full
+row. A limited `run_before` also writes `limit` to `results/before.jsonl`; do
+not mix it with the full row when comparing results.
+
+## Outputs
+
+- `results/before.jsonl` — condition 1/2 rows
+- `results/after.jsonl` — condition 3 rows, keyed by seed
+- `results/baseline.jsonl` — `method: tfidf_lr` rows
+- `results/dump.jsonl` — per-aspect error-analysis records
+- `results/checkpoints/mams-seed<seed>/` — fine-tuned MAMS checkpoints
+- `results/checkpoints/transfer-seed<seed>/` — two-stage SemEval checkpoints
+
+Rows carry accuracy, macro-F1, per-class scores, confusion matrix, bootstrap
+CI, code SHA and model revision. `results/` is gitignored.
 
 ## Data policy
 
-Raw dataset files are **gitignored** (`.gitignore`, "Datasets" section): they are large and
-re-fetchable. Re-create the whole tree with one command (URLs pinned to immutable revisions;
-every file is byte-verified against the committed `SHA256SUMS` before it lands):
-
-```
-uv run python -m src.data.download          # fetch missing/corrupt files
-uv run python -m src.data.download --check  # verify local files against the pins, no network
-```
-
-MAMS ATSA is pinned at 11,186 / 1,332 / 1,336 aspect terms
-(train/val/test), neutral 45.1% — majority-class accuracy ≈45% is why macro-F1 leads every table.
-
-**Licence asymmetry matters** (plan.md §3.2): MAMS is Apache-2.0 (re-fetch + redistribute OK),
-SemEval-2014 Task 4 is META-SHARE **MS-NC-NoReD** (academic, non-commercial, *no redistribution*) —
-its files stay local to group members' machines and the repo only records sha256 + provenance.
-The XMLs used are the official `Restaurants_Train_v2.xml` + `Restaurants_Test_Data_Gold.xml`
-(mirrored by HF `alexcadillon/SemEval2014Task4`; cite META-SHARE in the report).
-
-## Toolchain
-
-`uv sync`, then the three gates: `uv run pytest --cov`, `uv run ruff check .`, `uv run mypy .`
+Raw dataset files are gitignored and re-fetchable with
+`src.data.download`; every file is byte-verified against the committed
+`SHA256SUMS` before use. MAMS ATSA has 11,186 / 1,332 / 1,336 aspect terms
+(train/val/test) and 45.1% neutral train labels. SemEval-2014 Task 4 is
+MS-NC-NoReD (academic, non-commercial, no redistribution), so its XMLs stay
+local; only checksums and provenance are committed.

@@ -8,11 +8,28 @@ import unittest
 from src.data.tokenize import (
     CANARY_ID,
     CANARY_TOKEN,
+    CHECKPOINT,
+    MODEL_REVISION,
     assert_canary,
     format_aspect_pair,
     load_tokenizer,
+    model_kwargs,
     preprocess,
 )
+
+
+class TestModelKwargs(unittest.TestCase):
+    def test_hub_checkpoint_is_pinned(self):
+        # given the locked hub checkpoint
+        # when loader kwargs are built
+        # then the recorded revision is passed (an unpinned hub id can move)
+        self.assertEqual(model_kwargs(CHECKPOINT), {"revision": MODEL_REVISION})
+
+    def test_local_checkpoint_gets_no_revision(self):
+        # given a local fine-tuned checkpoint dir
+        # when loader kwargs are built
+        # then no revision is forced (local dirs have no Hub revision)
+        self.assertEqual(model_kwargs("results/checkpoints/mams-seed0"), {})
 
 
 class TestPreprocess(unittest.TestCase):
@@ -42,7 +59,7 @@ class TestPreprocess(unittest.TestCase):
 class TestFormatAspectPair(unittest.TestCase):
     def test_template_injection(self):
         # given a sentence and an aspect
-        # when formatted for the checkpoint (single sequence, plan.md 3.3)
+        # when formatted for the checkpoint as a single sequence
         # then it is sentence + English instruction, not </s></s> pairs
         self.assertEqual(
             format_aspect_pair("I loved the food but the service was slow", "service"),
@@ -77,15 +94,16 @@ class TestCanaryGuard(unittest.TestCase):
         # given a tokenizer vocab without the marker token (e.g. a BERT or XLM-R
         # tokenizer loaded by mistake: different vocab, ids silently shift)
         # when the guard runs
-        # then AssertionError, not a silent pass
-        with self.assertRaises(AssertionError):
+        # then RuntimeError, not a silent pass (and not an assert: those vanish
+        # under python -O)
+        with self.assertRaises(RuntimeError):
             assert_canary({"hello": 0, "world": 1})
 
     def test_canary_at_wrong_id_fails_loudly(self):
         # given the marker token mapped to a different id (shifted vocabulary)
         # when the guard runs
-        # then AssertionError — presence alone is not enough, the id is pinned
-        with self.assertRaises(AssertionError):
+        # then RuntimeError — presence alone is not enough, the id is pinned
+        with self.assertRaises(RuntimeError):
             assert_canary({CANARY_TOKEN: 7})
         assert_canary({CANARY_TOKEN: CANARY_ID})
 

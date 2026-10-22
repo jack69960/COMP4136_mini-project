@@ -24,7 +24,8 @@ def load_atsa_xml(path: Path) -> list[AtsaRow]:
     rows = []
     for sentence_id, sentence in enumerate(root.iter("sentence")):
         text = sentence.findtext("text")
-        assert text is not None
+        if text is None:
+            raise ValueError(f"formatted XML: sentence {sentence_id} has no <text> element")
         for term in sentence.iter("aspectTerm"):
             attrib = term.attrib
             rows.append(

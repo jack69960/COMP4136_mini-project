@@ -2,7 +2,7 @@
 
 import unittest
 
-from src.eval.error_diff import classify, diff_runs, parse_args, summarize
+from src.eval.error_diff import classify, diff_runs, main, parse_args, summarize
 
 
 def _rec(ok: bool, gold: str, pred: str, sid: int = 0, term: str = "food") -> dict:
@@ -12,7 +12,7 @@ def _rec(ok: bool, gold: str, pred: str, sid: int = 0, term: str = "food") -> di
 class TestClassify(unittest.TestCase):
     def test_truth_table(self):
         # given the four (before ok, after ok) combinations
-        # when classified (plan.md Phase 4 vocabulary)
+        # when classified with the error-taxonomy vocabulary
         # then exactly the documented statuses come back
         self.assertEqual(classify(True, True), "correct")
         self.assertEqual(classify(False, True), "fixed")
@@ -52,6 +52,24 @@ class TestDiffRuns(unittest.TestCase):
         with self.assertRaises(ValueError):
             diff_runs([_rec(True, "positive", "positive")], [])
 
+    def test_run_metadata_mismatch_raises(self):
+        # given dumps from different datasets/conditions but identical keys
+        # when diffed
+        # then ValueError, not a silently mixed taxonomy
+        before = [_rec(True, "positive", "positive") | {"dataset": "mams", "split": "test", "condition": 2, "limit": None}]
+        after = [_rec(True, "positive", "positive") | {"dataset": "mams", "split": "test", "condition": 1, "limit": None}]
+        with self.assertRaises(ValueError):
+            diff_runs(before, after)
+
+    def test_limited_and_full_dumps_never_pair(self):
+        # given one full dump and one smoke dump of the same run
+        # when diffed
+        # then ValueError: a 4-row smoke dump cannot stand in for the full run
+        before = [_rec(True, "positive", "positive") | {"dataset": "mams", "split": "test", "condition": 2, "limit": None}]
+        after = [_rec(True, "positive", "positive") | {"dataset": "mams", "split": "test", "condition": 2, "limit": 4}]
+        with self.assertRaises(ValueError):
+            diff_runs(before, after)
+
 
 class TestSummarize(unittest.TestCase):
     def test_counts_and_accuracy_delta(self):
@@ -68,6 +86,31 @@ class TestSummarize(unittest.TestCase):
         self.assertEqual(summary["newly_introduced"], 0)
         self.assertAlmostEqual(summary["before_acc"], 1 / 3)
         self.assertAlmostEqual(summary["after_acc"], 2 / 3)
+
+
+class TestMain(unittest.TestCase):
+    def test_reports_paired_delta_ci(self):
+        # given a dump with before and after identities
+        # when main pairs them
+        # then it prints the paired macro-F1 difference interval
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from pathlib import Path
+
+        meta = {"dataset": "mams", "split": "test", "condition": 2, "limit": None}
+        before = [_rec(False, "negative", "positive") | meta]
+        after = [_rec(True, "negative", "negative") | meta]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "dump.jsonl"
+            path.write_text(
+                "".join(json.dumps(record | {"run": run}) + "\n" for run, records in (("b", before), ("a", after)) for record in records)
+            )
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                main(["--before", "b", "--after", "a", "--dump", str(path)])
+        self.assertIn("delta macro-F1 95% CI", out.getvalue())
 
 
 class TestParseArgs(unittest.TestCase):

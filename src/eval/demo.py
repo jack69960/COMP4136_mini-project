@@ -1,4 +1,4 @@
-"""Aspect-level demo over a case-study set (tasks.md Phase 4).
+"""Aspect-level demo over a case-study set.
 
 Reads a JSONL case file (one review per line: sentence + aspect list, optional
 per-aspect gold) and runs any checkpoint over each aspect through the same
@@ -70,16 +70,17 @@ def main(argv: list[str] | None = None, predictor_factory: Callable[[], Any] | N
     args = parser.parse_args(argv)
     factory = predictor_factory or (lambda: TorchPredictor(args.checkpoint) if args.checkpoint else TorchPredictor())
     cases = load_cases(args.cases)
-    labels = getattr(factory(), "labels", None)
-    records = demo_cases(cases, factory())
+    predictor = factory()
+    labels = getattr(predictor, "labels", None)
+    records = demo_cases(cases, predictor)
+    if labels and any(r["pred"] not in labels for r in records):
+        raise ValueError("a prediction is outside the checkpoint's label set")
     for record in records:
         gold = f" (gold: {record['gold']})" if record["gold"] else ""
         print(f"- {record['sentence']}\n    [ {record['aspect']} ] -> {record['pred']}{gold}")
     if args.out:
         args.out.write_text("".join(json.dumps(r) + "\n" for r in records))
         print(f"table written to {args.out}")
-    if labels and any(r["pred"] not in labels for r in records):
-        raise ValueError("a prediction is outside the checkpoint's label set")
 
 
 if __name__ == "__main__":

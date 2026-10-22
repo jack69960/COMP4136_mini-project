@@ -4,9 +4,25 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
+from src.data.atsa import load_atsa_xml
 from src.data.mams import load_mams_atsa
 
 DATA = Path("data/raw/mams")
+
+
+class TestLoadAtsaXmlGuards(unittest.TestCase):
+    def test_sentence_without_text_rejected(self):
+        # given malformed XML where a sentence has aspects but no <text>
+        # when parsed
+        # then ValueError, not an assert that vanishes under python -O
+        import tempfile
+
+        xml = '<sentences><sentence><aspectTerm term="food" polarity="positive" from="0" to="4"/></sentence></sentences>'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "broken.xml"
+            path.write_text(xml)
+            with self.assertRaises(ValueError):
+                load_atsa_xml(path)
 
 
 class TestLoadMamsAtsa(unittest.TestCase):
@@ -44,7 +60,7 @@ class TestLoadMamsAtsa(unittest.TestCase):
                 )
 
     def test_label_set_is_exactly_three_classes(self):
-        # MAMS has no conflict class (plan.md 3.2)
+        # MAMS has no conflict class
         # given every loaded row
         # when the polarities are collected
         polarities = {
@@ -59,7 +75,7 @@ class TestLoadMamsAtsa(unittest.TestCase):
         # given the train split
         # when polarities are counted
         counts = Counter(row.polarity for row in load_mams_atsa("train"))
-        # then they pin the plan.md 3.2 distribution (45.1/30.2/24.7)
+        # then they pin the recorded distribution (45.1/30.2/24.7)
         self.assertEqual(counts, {"neutral": 5042, "positive": 3380, "negative": 2764})
 
     def test_val_and_test_split_sizes(self):

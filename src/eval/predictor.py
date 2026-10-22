@@ -1,13 +1,13 @@
 """Torch predictor over the frozen checkpoint (used by conditions 1-2 runs).
 
 Labels are resolved from config.id2label and normalized (never by array
-position, plan.md 3.2); batching keeps MPS/CUDA throughput reasonable.
+position); batching keeps MPS/CUDA throughput reasonable.
 """
 
 import torch
 from transformers import AutoConfig, AutoModelForSequenceClassification
 
-from src.data.tokenize import CHECKPOINT, load_tokenizer
+from src.data.tokenize import CHECKPOINT, load_tokenizer, model_kwargs
 from src.eval.before import normalize_label
 
 
@@ -35,9 +35,9 @@ class TorchPredictor:
 
     def __init__(self, checkpoint: str = CHECKPOINT, device: str | None = None, batch_size: int = 64):
         self.tokenizer = load_tokenizer(checkpoint)
-        self.config = AutoConfig.from_pretrained(checkpoint)
+        self.config = AutoConfig.from_pretrained(checkpoint, **model_kwargs(checkpoint))
         self.labels = labels_from_config(self.config.id2label)
-        self.model = AutoModelForSequenceClassification.from_pretrained(checkpoint).eval()
+        self.model = AutoModelForSequenceClassification.from_pretrained(checkpoint, **model_kwargs(checkpoint)).eval()
         self.device = device or resolve_device()
         self.model.to(self.device)
         self.batch_size = batch_size

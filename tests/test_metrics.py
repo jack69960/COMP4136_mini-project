@@ -2,7 +2,14 @@
 
 import unittest
 
-from src.eval.metrics import all_aspects_correct, bootstrap_ci, evaluate
+from src.eval.metrics import (
+    all_aspects_correct,
+    bootstrap_ci,
+    evaluate,
+    paired_bootstrap_ci,
+)
+
+LABELS3 = ("negative", "neutral", "positive")
 
 
 class TestEvaluate(unittest.TestCase):
@@ -30,7 +37,7 @@ class TestEvaluate(unittest.TestCase):
     def test_macro_f1_exposes_majority_class_problem(self):
         # 90/100 neutral-heavy data: 90 correct neutral, positive and negative
         # fully confused with each other — a case where accuracy alone flatters
-        # the model (plan.md 3.4: headline metric is macro-F1, never accuracy)
+        # the model (the headline metric is macro-F1, never accuracy)
         golds = ["neutral"] * 90 + ["positive"] * 5 + ["negative"] * 5
         preds = ["neutral"] * 90 + ["negative"] * 5 + ["positive"] * 5
         # when evaluated
@@ -71,6 +78,27 @@ class TestEvaluate(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate(["a", "b"], ["a"])
 
+    def test_explicit_labels_keep_conflict_out_of_macro_f1(self):
+        # given gold on the 3-class SemEval subset and a prediction of conflict
+        # when the macro label set is pinned to the three scored classes
+        # then conflict stays a per-class diagnostic but not a macro denominator
+        golds = ["positive", "negative", "neutral", "positive"]
+        preds = ["positive", "conflict", "neutral", "negative"]
+        unpinned = evaluate(golds, preds)
+        pinned = evaluate(golds, preds, labels=LABELS3)
+        self.assertIn("conflict", pinned["per_class"])
+        self.assertEqual(pinned["per_class"]["conflict"]["support"], 0)
+        self.assertAlmostEqual(unpinned["macro_f1"], 0.41666666666666663)
+        self.assertAlmostEqual(pinned["macro_f1"], 5 / 9)
+        self.assertEqual(set(pinned["confusion_matrix"]), {"negative", "neutral", "positive", "conflict"})
+
+    def test_empty_input_raises(self):
+        # given no rows
+        # when metrics run
+        # then ValueError, not ZeroDivisionError
+        with self.assertRaises(ValueError):
+            evaluate([], [])
+
 
 class TestBootstrapCi(unittest.TestCase):
     def test_ci_brackets_point_estimate_and_is_seed_deterministic(self):
@@ -85,6 +113,42 @@ class TestBootstrapCi(unittest.TestCase):
         self.assertGreaterEqual(high, point)
         self.assertEqual((low, high), bootstrap_ci(golds, preds))
 
+    def test_clustered_bootstrap_resamples_sentences(self):
+        # given two aspects per sentence
+        # when confidence intervals are clustered by sentence
+        # then the result is deterministic and still brackets the point estimate
+        golds = ["positive", "neutral", "negative", "positive", "neutral", "negative"]
+        preds = ["positive", "neutral", "positive", "negative", "neutral", "negative"]
+        groups = [0, 0, 1, 1, 2, 2]
+        low, high = bootstrap_ci(golds, preds, groups=groups)
+        point = evaluate(golds, preds)["macro_f1"]
+        self.assertLessEqual(low, point)
+        self.assertGreaterEqual(high, point)
+        self.assertEqual((low, high), bootstrap_ci(golds, preds, groups=groups))
+
+    def test_clustered_bootstrap_rejects_group_length_mismatch(self):
+        with self.assertRaises(ValueError):
+            bootstrap_ci(["a", "b"], ["a", "b"], groups=[0])
+
+    def test_empty_bootstrap_raises(self):
+        with self.assertRaises(ValueError):
+            bootstrap_ci([], [])
+
+
+class TestPairedBootstrapCi(unittest.TestCase):
+    def test_paired_delta_ci_brackets_observed_gain(self):
+        # given before/after predictions on the same rows
+        # when the paired difference is bootstrapped
+        # then the interval is deterministic and brackets the observed gain
+        golds = ["positive", "negative", "neutral", "positive"] * 10
+        before = ["neutral"] * len(golds)
+        after = list(golds)
+        low, high = paired_bootstrap_ci(golds, before, after)
+        observed = evaluate(golds, after)["macro_f1"] - evaluate(golds, before)["macro_f1"]
+        self.assertLessEqual(low, observed)
+        self.assertGreaterEqual(high, observed)
+        self.assertEqual((low, high), paired_bootstrap_ci(golds, before, after))
+
 
 class TestAllAspectsCorrect(unittest.TestCase):
     def test_sentence_counts_correct_only_if_all_its_aspects_are(self):
@@ -97,3 +161,7 @@ class TestAllAspectsCorrect(unittest.TestCase):
             preds=["pos", "neg", "neg", "neg"],
         )
         self.assertEqual(rate, 0.5)
+
+    def test_empty_groups_raise(self):
+        with self.assertRaises(ValueError):
+            all_aspects_correct([], [], [])

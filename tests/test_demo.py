@@ -1,4 +1,4 @@
-"""demo.py tests: case loading and aspect-level prediction (Phase 4)."""
+"""demo.py tests: case loading and aspect-level prediction."""
 
 import unittest
 
@@ -40,6 +40,40 @@ class TestLoadCases(unittest.TestCase):
             path.write_text(json.dumps({"sentence": "no aspects here"}) + "\n")
             with self.assertRaises(ValueError):
                 load_cases(path)
+
+
+class TestMain(unittest.TestCase):
+    def test_factory_called_once_and_bad_label_rejected_before_write(self):
+        # given a checkpoint whose label set does not contain its own prediction
+        # when the demo runs
+        # then the model loads once, nothing is written, and ValueError surfaces
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from src.eval import demo
+
+        class BadPredictor:
+            labels = ("negative",)
+            device = "stub"
+
+            def __call__(self, texts):
+                return ["positive"] * len(texts)
+
+        calls = []
+
+        def factory():
+            calls.append(1)
+            return BadPredictor()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = Path(tmp) / "cases.jsonl"
+            cases.write_text(json.dumps({"sentence": "great food", "aspects": ["food"]}) + "\n")
+            out = Path(tmp) / "out.jsonl"
+            with self.assertRaises(ValueError):
+                demo.main(["--cases", str(cases), "--out", str(out)], predictor_factory=factory)
+            self.assertFalse(out.exists())
+        self.assertEqual(len(calls), 1)
 
 
 class TestDemoCases(unittest.TestCase):

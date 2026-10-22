@@ -1,9 +1,9 @@
-"""Before/after error diff for the Phase-4 taxonomy (tasks.md).
+"""Before/after error diff.
 
 Consumes the per-row dumps from `src/eval/dump_run.py` (positional pairing is
 safe because both runs iterate the same loader order; a key mismatch raises
-rather than silently misaligning). Statuses follow the plan's vocabulary:
-fixed / persisting / newly_introduced / correct.
+rather than silently misaligning). Classifies each pair as fixed, persisting,
+newly introduced or correct.
 
 Usage: uv run python -m src.eval.error_diff --before before:mams --after after:mams-seed0 [--out taxonomy.jsonl]
 """
@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 from src.eval.dump_run import RESULTS
+from src.eval.metrics import paired_bootstrap_ci
 
 
 def classify(before_ok: bool, after_ok: bool) -> str:
@@ -26,8 +27,18 @@ def classify(before_ok: bool, after_ok: bool) -> str:
     return "newly_introduced"
 
 
+def _meta(rows: list[dict]) -> set[tuple]:
+    """Run metadata tuples recorded by dump_run (legacy dumps have Nones)."""
+    keys = ("dataset", "split", "condition", "limit")
+    return {tuple(row.get(key) for key in keys) for row in rows}
+
+
 def diff_runs(before: list[dict], after: list[dict]) -> list[dict]:
     """Pair aligned dumps positionally; key check guards against misalignment."""
+    if not before or not after:
+        raise ValueError("empty dump side: one identity has no rows (wrong identity or dump file?)")
+    if _meta(before) != _meta(after):
+        raise ValueError(f"run metadata differs: {_meta(before)} vs {_meta(after)} (same dataset/split/condition/limit?)")
     if len(before) != len(after):
         raise ValueError(f"length mismatch: {len(before)} before vs {len(after)} after rows")
     pairs = []
@@ -62,7 +73,12 @@ def summarize(pairs: list[dict]) -> dict:
 
 def load_identity(path: Path, identity: str) -> list[dict]:
     """Records of one dump run (by its identity label)."""
-    return [json.loads(line) for line in path.read_text().splitlines() if json.loads(line)["run"] == identity]
+    rows = []
+    for line in path.read_text().splitlines():
+        record = json.loads(line)
+        if record["run"] == identity:
+            rows.append(record)
+    return rows
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -79,10 +95,17 @@ def main(argv: list[str] | None = None) -> None:
     path = Path(args.dump) if args.dump else RESULTS / "dump.jsonl"
     pairs = diff_runs(load_identity(path, args.before), load_identity(path, args.after))
     summary = summarize(pairs)
+    low, high = paired_bootstrap_ci(
+        [p["gold"] for p in pairs],
+        [p["before_pred"] for p in pairs],
+        [p["after_pred"] for p in pairs],
+        groups=[p["sentence_id"] for p in pairs],
+    )
     print(
         f"n={summary['n']} correct={summary['correct']} fixed={summary['fixed']} "
         f"persisting={summary['persisting']} newly_introduced={summary['newly_introduced']} "
-        f"| acc {summary['before_acc']:.4f} -> {summary['after_acc']:.4f}"
+        f"| acc {summary['before_acc']:.4f} -> {summary['after_acc']:.4f} "
+        f"| delta macro-F1 95% CI [{low:+.4f}, {high:+.4f}]"
     )
     if args.out:
         Path(args.out).write_text("".join(json.dumps(p) + "\n" for p in pairs))

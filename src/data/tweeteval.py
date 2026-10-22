@@ -34,9 +34,14 @@ def load_tweeteval_sentiment(split: str, data_dir: Path = DATA_DIR) -> list[Twee
     text_path = data_dir / f"{split}_text.txt"
     labels_path = data_dir / f"{split}_labels.txt"
     with open(text_path, encoding="utf-8") as text_file, open(labels_path, encoding="utf-8") as label_file:
-        texts = (_parse_line(line) for line in text_file)
-        label_ids = (int(line) for line in label_file)
-        return [
-            TweetEvalRow(text=text, label_id=label_id, label=LABELS[label_id])
-            for text, label_id in zip(texts, label_ids)
-        ]
+        texts = [_parse_line(line) for line in text_file]
+        label_ids = [int(line) for line in label_file]
+    if len(texts) != len(label_ids):
+        raise ValueError(
+            f"tweeteval {split}: {len(texts)} text lines vs {len(label_ids)} label lines "
+            "(a truncated pair of files must not silently drop rows)"
+        )
+    return [
+        TweetEvalRow(text=text, label_id=label_id, label=LABELS[label_id])
+        for text, label_id in zip(texts, label_ids)
+    ]

@@ -1,4 +1,4 @@
-"""dump_run.py tests: per-row prediction dumps for error analysis (Phase 4)."""
+"""dump_run.py tests: per-row prediction dumps for error analysis."""
 
 import unittest
 
@@ -89,6 +89,26 @@ class TestMain(unittest.TestCase):
         self.assertEqual(len(records), 4)
         self.assertTrue(all(r["run"] == "stub:run" for r in records))
         self.assertTrue(all("pred" in r and "gold" in r and "ok" in r for r in records))
+        self.assertTrue(all(r["dataset"] == "mams" and r["split"] == "test" and r["condition"] == 2 for r in records))
+        self.assertTrue(all(r["limit"] == 4 for r in records))
+
+    def test_rerun_replaces_same_identity_instead_of_duplicating(self):
+        # given a dump already written for one identity
+        # when the same identity is re-run
+        # then its old records are replaced, not appended as duplicates
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from src.eval import dump_run
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(dump_run, "RESULTS", Path(tmp)):
+                dump_run.main(["stub:run", "mams", "--limit", "4"], predictor_factory=lambda: StubPredictor())
+                dump_run.main(["stub:run", "mams", "--limit", "4"], predictor_factory=lambda: StubPredictor())
+            records = [json.loads(line) for line in (Path(tmp) / "dump.jsonl").read_text().splitlines()]
+        self.assertEqual(len(records), 4)
 
     def test_checkpoint_flag_reaches_the_predictor(self):
         # given --checkpoint for an after-model dump

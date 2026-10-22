@@ -35,7 +35,7 @@ class TestBuildMatrix(unittest.TestCase):
 class TestLabelIds(unittest.TestCase):
     def test_maps_in_checkpoint_order_and_rejects_conflict(self):
         # given rows incl. SemEval-only conflict
-        # when ids are resolved against the 3-label map (plan.md 3.2)
+        # when ids are resolved against the 3-label map
         # then positive->2, negative->0, and conflict is rejected loudly
         labels = {"negative": 0, "neutral": 1, "positive": 2}
         rows = [_row("t", "a", "positive"), _row("t", "a", "negative")]
@@ -65,4 +65,5 @@ class TestMakeRow(unittest.TestCase):
         self.assertEqual(row["seed"], 0)
         self.assertEqual(row["n"], 3)
         self.assertEqual(row["per_class"], {"positive": {"f1": 2 / 3}})
-        self.assertNotIn("confusion_matrix", row)
+        self.assertEqual(row["confusion_matrix"], {})
+        self.assertEqual(row["model_revision"], "3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7")

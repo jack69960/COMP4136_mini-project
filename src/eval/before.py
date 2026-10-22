@@ -1,4 +1,4 @@
-"""Conditions 1-2: frozen-checkpoint inputs over ATSA rows (plan.md 3.3).
+"""Conditions 1-2: frozen-checkpoint inputs over ATSA rows.
 
 Condition 1: sentence only, one prediction per sentence vs each aspect's label.
 Condition 2: template-injected sentence + aspect through the frozen model.

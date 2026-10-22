@@ -73,8 +73,8 @@ class TestMain(unittest.TestCase):
         # then only the seed-0 row is replaced (merge key includes the seed)
         from src.eval import run_after
 
-        stale = {"condition": 3, "dataset": "mams", "split": "test", "seed": 0, "n": 999}
-        other = {"condition": 3, "dataset": "mams", "split": "test", "seed": 1, "n": 1336}
+        stale = {"condition": 3, "dataset": "mams", "split": "test", "seed": 0, "n": 999, "limit": 3}
+        other = {"condition": 3, "dataset": "mams", "split": "test", "seed": 1, "n": 1336, "limit": 3}
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "after.jsonl"
             out.write_text("".join(json.dumps(r) + "\n" for r in [stale, other]))
@@ -88,6 +88,32 @@ class TestMain(unittest.TestCase):
         fresh = [r for r in kept if r["seed"] == 0]
         self.assertEqual(fresh[0]["n"], 3)  # not the stale 999
         self.assertIn(other, kept)
+
+    def test_semeval_four_label_model_logs_conflict_diagnostic(self):
+        # given a checkpoint that emits conflict on every SemEval row
+        # when the after-run scores the 3-class subset
+        # then the headline macro-F1 stays over 3 classes and the excluded
+        # conflict rows are measured separately
+        class ConflictPredictor:
+            labels = ("negative", "neutral", "positive", "conflict")
+            device = "stub"
+
+            def __call__(self, texts):
+                return ["conflict"] * len(texts)
+
+        from src.eval import run_after
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(run_after, "RESULTS", Path(tmp)):
+                main(
+                    ["ckpt", "semeval", "--seed", "0"],
+                    predictor_factory=lambda: ConflictPredictor(),
+                )
+            row = json.loads((Path(tmp) / "after.jsonl").read_text().splitlines()[0])
+        self.assertEqual(row["macro_f1"], 0.0)
+        self.assertEqual(row["conflict_predictions"], 1120)
+        self.assertEqual(row["conflict_diagnostic"]["gold"], 14)
+        self.assertEqual(row["conflict_diagnostic"]["tp"], 14)
 
     def test_tweeteval_forgetting_uses_sentence_only_input(self):
         # given the forgetting sweep must match condition 1's sentence-only input

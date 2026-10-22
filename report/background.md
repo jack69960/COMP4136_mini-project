@@ -1,8 +1,7 @@
 # Background (working draft)
 
 > Draft for the shared report. Port into the released course template when it
-> lands (blocked item, GAPS.md). A = sections 1-3, B = sections 4-5.
-> Citations verified from source on Oct 13.
+> lands. Citations verified from source on Oct 13.
 
 ## 1. Motivation: opinions are aspect-level
 
@@ -98,13 +97,13 @@ aspect signal, the pair measures aspect-sensitivity directly.
 Two protocol decisions complete the setup. First, the headline metric is
 macro-F1, never accuracy: the neutral-heavy sets let a majority-class
 baseline reach 45-48% accuracy on both tasks, so accuracy would flatter every
-row in the tables. Second, SemEval `conflict` rows are excluded from scoring
-(decision B, recorded Oct 12): a 3-label model cannot emit `conflict` at all,
-and a 14-row class moved the frozen model's headline by ~0.18 while breaking
+row in the tables. Second, SemEval `conflict` rows are excluded from scoring:
+a 3-label model cannot emit `conflict` at all, and a 14-row class moved the
+frozen model's headline by ~0.18 while breaking
 comparability with MAMS. Training is untouched by this: the transfer model is
 two-stage -- fine-tune on MAMS with 3 labels, then expand the classifier head
-to 4 labels (fourth weight initialised as the mean of the three learned rows,
-recorded per plan) and train on the SemEval train split including conflict.
+to 4 labels (fourth weight initialised as the mean of the three learned rows)
+and train on the SemEval train split including conflict.
 
 ## 5. Status and measured numbers (as of Oct 13)
 

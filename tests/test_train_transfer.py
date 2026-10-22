@@ -1,15 +1,21 @@
-"""train_transfer.py tests: 4-label head expansion (the Phase-1 leftover).
+"""train_transfer.py tests: 4-label head expansion.
 
 The pure tensor ops run on tiny in-memory tensors/models, so nothing here
 downloads weights.
 """
 
 import unittest
+from pathlib import Path
 
 import torch
 from transformers import RobertaConfig, RobertaForSequenceClassification
 
-from src.train.train_transfer import attach_head, expand_classifier, four_label_map
+from src.train.train_transfer import (
+    attach_head,
+    expand_classifier,
+    four_label_map,
+    parse_args,
+)
 
 LABELS3 = ("negative", "neutral", "positive")
 
@@ -18,7 +24,7 @@ class TestFourLabelMap(unittest.TestCase):
     def test_conflict_appended_as_id_3(self):
         # given the 3-label checkpoint order
         # when the training map is built
-        # then conflict is the fourth id (plan.md 3.2: never touches 0-2)
+        # then conflict is the fourth id and the learned rows 0-2 are untouched
         self.assertEqual(four_label_map(LABELS3), {"negative": 0, "neutral": 1, "positive": 2, "conflict": 3})
 
     def test_conflict_already_present_rejected(self):
@@ -87,3 +93,16 @@ class TestAttachHead(unittest.TestCase):
             {0: "negative", 1: "neutral", 2: "positive", 3: "conflict"},
         )  # labels survive the num_labels setter, which would otherwise reset them to LABEL_x
         self.assertEqual(model.config.label2id, {"negative": 0, "neutral": 1, "positive": 2, "conflict": 3})
+
+
+class TestParseArgs(unittest.TestCase):
+    def test_base_is_required(self):
+        # given a transfer run with no base checkpoint
+        # when parsed
+        # then argparse exits instead of silently training a one-stage model
+        with self.assertRaises(SystemExit):
+            parse_args([])
+
+    def test_limit_scopes_output_to_a_smoke_dir(self):
+        args = parse_args(["--base", "mams-seed0", "--limit", "256", "--seed", "1"])
+        self.assertEqual(args.output_dir, Path("results/checkpoints/transfer-smoke1"))

@@ -1,9 +1,9 @@
-"""TF-IDF + Logistic Regression baseline (plan.md 3.3 optional reference).
+"""TF-IDF + Logistic Regression baseline.
 
 Same condition-2 template inputs and the same macro-F1 headline as the
 RoBERTa conditions, so its rows sit directly under the model numbers as a
 floor. Deterministic given a seed; no GPU. Conflict rows are excluded from
-both fit and scoring (the baseline is 3-label, Decision B).
+both fit and scoring (the baseline is 3-label; conflict rows are excluded).
 
 Usage: uv run python -m src.train.tfidf_baseline mams --seed 0
 Logs to results/baseline.jsonl (gitignored), one row per (dataset, seed).
@@ -17,12 +17,20 @@ from sklearn.linear_model import LogisticRegression
 from src.data.atsa import AtsaRow
 from src.data.mams import load_mams_atsa
 from src.data.semeval import load_semeval2014_restaurants
+from src.data.tokenize import MODEL_REVISION
+from src.eval.before import LABELS as LABELS3
 from src.eval.before import condition2_text
 from src.eval.metrics import bootstrap_ci, evaluate
-from src.eval.run_before import RESULTS, dataset_split, extra_row_fields, merge_rows
+from src.eval.run_before import (
+    RESULTS,
+    dataset_split,
+    extra_row_fields,
+    git_sha,
+    merge_rows,
+)
 from src.train.train_mams import encode_label
 
-# the locked 3-label order (CONTEXT.md): id2label of the checkpoint, never positional
+# the locked 3-label order: id2label of the checkpoint, never positional
 LABEL_TO_ID = {"negative": 0, "neutral": 1, "positive": 2}
 ID_TO_LABEL = {i: label for label, i in LABEL_TO_ID.items()}
 LOADERS = {"mams": load_mams_atsa, "semeval": load_semeval2014_restaurants}
@@ -50,6 +58,9 @@ def make_row(dataset: str, split: str, seed: int, n: int, report: dict) -> dict:
         "accuracy": round(report["accuracy"], 4),
         "macro_f1": round(report["macro_f1"], 4),
         "per_class": report["per_class"],
+        "confusion_matrix": report["confusion_matrix"],
+        "code_sha": git_sha(),
+        "model_revision": MODEL_REVISION,
     }
 
 
@@ -69,8 +80,8 @@ def main(argv: list[str] | None = None) -> None:
     model = LogisticRegression(max_iter=1000, random_state=args.seed).fit(matrix, label_ids(train_rows, LABEL_TO_ID))
     golds = [r.polarity for r in test_rows]
     preds = [ID_TO_LABEL[i] for i in model.predict(vectorizer.transform([condition2_text(r) for r in test_rows]))]
-    report = evaluate(golds, preds)
-    ci = bootstrap_ci(golds, preds)
+    report = evaluate(golds, preds, labels=LABELS3)
+    ci = bootstrap_ci(golds, preds, labels=LABELS3, groups=[r.sentence_id for r in test_rows])
     row = make_row(args.dataset, split, args.seed, len(test_rows), report)
     row.update(extra_row_fields(args.dataset, test_rows, golds, preds, ci))
     merge_rows(RESULTS / "baseline.jsonl", [row])

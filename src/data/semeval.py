@@ -9,7 +9,7 @@ huggingface.co/datasets/alexcadillon/SemEval2014Task4; checksums in
 data/raw/semeval/SHA256SUMS.
 
 Unlike MAMS, the label set has four classes: positive / negative / neutral /
-conflict (plan.md 3.2), which is why the transfer model is two-stage.
+conflict, which is why the transfer model is two-stage.
 """
 
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Tokenizer utilities for the locked checkpoint (plan.md 3.1, 3.3).
+"""Tokenizer utilities for the locked sentiment checkpoint.
 
 - preprocess(): the model card's rule, applied to all three datasets.
 - format_aspect_pair(): template injection as a single sequence.
@@ -15,8 +15,14 @@ from collections.abc import Mapping
 from transformers import AutoTokenizer
 
 CHECKPOINT = "cardiffnlp/twitter-roberta-base-sentiment-latest"
+MODEL_REVISION = "3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7"  # pinned Hub commit
 CANARY_TOKEN = "madeupword0000"
 CANARY_ID = 50261  # its id in every RoBERTa-family vocab
+
+
+def model_kwargs(checkpoint: str) -> dict:
+    """Pin the Hub checkpoint to its recorded revision; local dirs have none."""
+    return {"revision": MODEL_REVISION} if checkpoint == CHECKPOINT else {}
 
 
 def preprocess(text: str) -> str:
@@ -39,14 +45,15 @@ def format_aspect_pair(sentence: str, aspect: str) -> str:
 def assert_canary(vocab: Mapping[str, int], token: str = CANARY_TOKEN) -> None:
     """Fail loudly if the marker token is missing or mapped to a different id,
     i.e. the wrong vocabulary is loaded and token ids would silently shift."""
-    assert vocab.get(token) == CANARY_ID, (
-        f"marker token {token!r} is not id {CANARY_ID} in this tokenizer vocab: "
-        "wrong vocabulary loaded, token ids would silently shift and break the model"
-    )
+    if vocab.get(token) != CANARY_ID:
+        raise RuntimeError(
+            f"marker token {token!r} is not id {CANARY_ID} in this tokenizer vocab: "
+            "wrong vocabulary loaded, token ids would silently shift and break the model"
+        )
 
 
 def load_tokenizer(checkpoint: str = CHECKPOINT):
     """Load the checkpoint tokenizer with the canary guard applied."""
-    tokenizer = AutoTokenizer.from_pretrained(checkpoint)
+    tokenizer = AutoTokenizer.from_pretrained(checkpoint, **model_kwargs(checkpoint))
     assert_canary(tokenizer.get_vocab())
     return tokenizer

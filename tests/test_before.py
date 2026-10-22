@@ -1,4 +1,4 @@
-"""Before-conditions tests (plan.md 3.3, conditions 1-2). Given/when/then.
+"""Before-conditions tests (conditions 1-2). Given/when/then.
 
 The predictor is injected, so these run without model weights. The live
 torch predictor is smoke-tested separately, not in unit tests.
@@ -53,7 +53,7 @@ class TestNormalizeLabel(unittest.TestCase):
         self.assertEqual(normalize_label("positive"), "positive")
 
     def test_positional_names_rejected(self):
-        # given array-position names like LABEL_2 (plan.md: never by position)
+        # given array-position names like LABEL_2 (labels must never come from position)
         # when normalized
         # then ValueError, not a silent mislabel
         with self.assertRaises(ValueError):

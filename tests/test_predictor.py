@@ -27,7 +27,7 @@ class TestLabelsFromConfig(unittest.TestCase):
         self.assertEqual(labels_from_config(config.id2label), ("negative", "neutral", "positive"))
 
     def test_positional_names_rejected(self):
-        # given the common LABEL_0/1/2 placeholder (plan.md 3.2 forbids it)
+        # given the common LABEL_0/1/2 placeholder (resolving by position is forbidden)
         # when labels are resolved
         # then ValueError, not a silent mislabel
         with self.assertRaises(ValueError):

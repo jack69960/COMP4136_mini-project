@@ -2,6 +2,7 @@
 
 import unittest
 from collections import Counter
+from pathlib import Path
 
 from src.data.tweeteval import load_tweeteval_sentiment
 
@@ -53,9 +54,22 @@ class TestLoadTweetevalSentiment(unittest.TestCase):
     def test_test_distribution_matches_plan(self):
         # given the test split
         # when labels are counted
-        # then they pin plan.md 3.2: 48.3% neutral, so accuracy is a weak metric
+        # then they pin the recorded split: 48.3% neutral, so accuracy is a weak metric
         counts = Counter(row.label for row in load_tweeteval_sentiment("test"))
         self.assertEqual(counts, {"neutral": 5937, "negative": 3972, "positive": 2375})
+
+    def test_mismatched_text_and_label_counts_raise(self):
+        # given a truncated text file next to an intact label file
+        # when loaded
+        # then ValueError: zip would silently drop the unpaired rows
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            (data_dir / "test_text.txt").write_text("a\nb\n")
+            (data_dir / "test_labels.txt").write_text("0\n1\n2\n")
+            with self.assertRaises(ValueError):
+                load_tweeteval_sentiment("test", data_dir=data_dir)
 
     def test_missing_split_raises(self):
         # given a split that was never fetched

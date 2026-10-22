@@ -1,4 +1,4 @@
-"""Dump per-row predictions for error analysis (tasks.md Phase 3/4).
+"""Dump per-row predictions for error analysis.
 
 Summary rows lose the per-row detail the confusion matrices and the
 fixed/persisting/newly-introduced error taxonomy need. One record per
@@ -29,8 +29,13 @@ def dump_rows(
     preds: list[str],
     text_fn: Callable[[AtsaRow], str],
     identity: str,
+    meta: dict | None = None,
 ) -> list[dict]:
-    """One JSONL-ready record per row: identity, grouping key, inputs, verdict."""
+    """One JSONL-ready record per row: identity, grouping key, inputs, verdict.
+
+    `meta` records the run's dataset/split/condition/limit so a later pairing
+    can refuse to mix incomparable dumps instead of silently misaligning.
+    """
     if len(rows) != len(preds):
         raise ValueError(f"length mismatch: {len(rows)} rows vs {len(preds)} preds")
     return [
@@ -42,6 +47,7 @@ def dump_rows(
             "gold": row.polarity,
             "pred": pred,
             "ok": row.polarity == pred,
+            **(meta or {}),
         }
         for row, pred in zip(rows, preds)
     ]
@@ -69,11 +75,22 @@ def main(argv: list[str] | None = None, predictor_factory: Callable[[], Any] | N
     if args.dataset == "tweeteval" and args.condition != 1:
         raise ValueError("tweeteval has no aspect term: condition 2 needs an ATSA row (use --condition 1)")
     _, preds = run_condition(rows, text_fn, factory())
-    records = dump_rows(rows, preds, text_fn, args.identity)
+    meta = {
+        "dataset": args.dataset,
+        "split": split,
+        "condition": args.condition,
+        "checkpoint": args.checkpoint,
+        "limit": args.limit,
+    }
+    records = dump_rows(rows, preds, text_fn, args.identity, meta=meta)
     RESULTS.mkdir(exist_ok=True)
-    with (RESULTS / "dump.jsonl").open("a") as out:
-        for record in records:
-            out.write(json.dumps(record) + "\n")
+    out_path = RESULTS / "dump.jsonl"
+    kept = []
+    if out_path.exists():
+        kept = [line for line in out_path.read_text().splitlines() if json.loads(line)["run"] != args.identity]
+    tmp = out_path.with_suffix(".jsonl.tmp")
+    tmp.write_text("".join(line + "\n" for line in kept + [json.dumps(r) for r in records]))
+    tmp.replace(out_path)
     print(f"{args.identity} {args.dataset}/{split}: dumped {len(records)} rows to results/dump.jsonl")
 
 
