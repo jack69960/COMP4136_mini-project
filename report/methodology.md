@@ -399,7 +399,7 @@ sarcasm. Roughly 50 errors are labelled by hand and cross-checked between the
 two members; the labels are evidence about failure modes, not a new metric.
 
 `src/eval/demo.py` runs a JSONL case file through the same template and prints
-one verdict per aspect. `report/case_study.jsonl` contains three real
+one verdict per aspect. `report/case_study.jsonl` contains ten real
 multi-aspect MAMS reviews (MAMS is Apache-2.0, so the text can be committed;
 SemEval text cannot, under MS-NC-NoReD). The demo accepts either the frozen
 checkpoint or a fine-tuned directory, which makes the same exhibit available

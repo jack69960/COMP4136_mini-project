@@ -81,7 +81,7 @@ Locked: checkpoint `cardiffnlp/twitter-roberta-base-sentiment-latest` · labels 
 - [ ] [A] Error taxonomy: multi-aspect conflict, implicit aspects, neutral-vs-mild, negation, sarcasm — label ~50 errors, split fixed / persisting / newly introduced
 - [ ] [A] Choose real reviews for case study (restaurants, multi-aspect sentences)
 - [ ] [B] Build demo: run best model on case-study set, show aspect-level output
-  - `src/eval/demo.py` landed Oct 13 (JSONL case file, per-aspect verdicts vs gold); `report/case_study.jsonl` seeded with 3 real multi-aspect SemEval reviews; frozen-model demo run: 8/9 vs gold, misses "decent menu" (positive)
+  - `src/eval/demo.py` landed Oct 13 (JSONL case file, per-aspect verdicts vs gold); `report/case_study.jsonl` holds 10 real multi-aspect MAMS reviews (Apache-2.0); frozen-model demo run: 15/30 aspects correct, with errors concentrated in contrast, negation and neutral aspects (`report/case_study_demo.md`)
 - [ ] [A] Draft Abstract, Background 1, Experiments setup, References (IEEE)
 - [ ] [B] Draft Background 2, Methodology, results, Case Study
 - Done when: full report draft on disk; neither table's headline metric is accuracy.
