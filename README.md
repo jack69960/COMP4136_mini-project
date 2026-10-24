@@ -43,6 +43,7 @@ metric because the neutral class is 45-48% of each test set.
 - `src/eval/` — metrics, frozen/after runners, per-row dumps, error diff, aspect-level demo
 - `notebooks/colab_runbook.ipynb` — Colab runbook for the training and TweetEval sweeps
 - `report/` — working report draft and case-study examples
+- `fig/` — generated result figures and `summary.csv`
 - `tests/` — unit and regression tests
 - `data/raw/<dataset>/` — fetched data, `SHA256SUMS`, licence notes
 - `results/` — JSONL result logs and checkpoints (gitignored)
@@ -163,7 +164,19 @@ Runs every aspect in `report/case_study.jsonl` through the template and prints
 one verdict per aspect. With no `--checkpoint` it uses the frozen model; for the
 fine-tuned exhibit pass the checkpoint. `--out` writes the table as JSONL.
 
-### 8. Verification gates
+### 8. Figures
+
+```bash
+uv run python -m src.eval.figures
+```
+
+Reads `results/before.jsonl` and `results/baseline.jsonl`, then writes
+`fig/macro_f1.png`, `fig/per_class_f1.png`,
+`fig/accuracy_vs_macro_f1.png`, `fig/all_aspects_correct.png` and
+`fig/summary.csv`. Only the currently available frozen and baseline rows are
+plotted; after/transfer rows are added once those runs exist.
+
+### 9. Verification gates
 
 ```bash
 uv run pytest --cov
