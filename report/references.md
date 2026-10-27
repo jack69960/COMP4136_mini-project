@@ -1,8 +1,9 @@
 # References (IEEE)
 
-Shared list for `report/abstract.md`, `report/background-survey.md` and
-`report/methodology.md`. Numbers are stable across those files; renumber once
-when the whole report is assembled in the course template.
+Shared list for `report/abstract.md`, `report/background-survey.md`,
+`report/methodology.md` and `report/experiments.md`. Numbers are stable across
+those files; renumber once when the whole report is assembled in the course
+template.
 
 [1] B. Pang and L. Lee, "Opinion mining and sentiment analysis," *Foundations
 and Trends in Information Retrieval*, vol. 2, no. 1-2, pp. 1-135, 2008.
