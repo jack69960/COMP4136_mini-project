@@ -88,6 +88,12 @@ def main(argv: list[str] | None = None, predictor_factory: Callable[[], Any] | N
     text_fn = TEXT_FOR_DATASET[args.dataset]
     golds, preds, report, ci = score_split(rows, text_fn, predictor)
     row = build_row(3, args.dataset, split, len(rows), report, seed=args.seed)
+    if args.dataset == "semeval":
+        row["method"] = (
+            "adapted_transfer" if "conflict" in getattr(predictor, "labels", ()) else "direct_transfer"
+        )
+    else:
+        row["method"] = "condition3"
     row["checkpoint"] = args.checkpoint
     row.update(extra_row_fields(args.dataset, rows, golds, preds, ci))
     if args.dataset == "semeval" and split == "test" and not args.limit and "conflict" in getattr(predictor, "labels", ()):

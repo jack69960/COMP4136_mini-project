@@ -61,6 +61,7 @@ class TestMain(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(row["condition"], 3)
+        self.assertEqual(row["method"], "condition3")
         self.assertEqual(row["seed"], 0)
         self.assertEqual(row["dataset"], "mams")
         self.assertEqual(row["n"], 3)
@@ -73,8 +74,24 @@ class TestMain(unittest.TestCase):
         # then only the seed-0 row is replaced (merge key includes the seed)
         from src.eval import run_after
 
-        stale = {"condition": 3, "dataset": "mams", "split": "test", "seed": 0, "n": 999, "limit": 3}
-        other = {"condition": 3, "dataset": "mams", "split": "test", "seed": 1, "n": 1336, "limit": 3}
+        stale = {
+            "condition": 3,
+            "method": "condition3",
+            "dataset": "mams",
+            "split": "test",
+            "seed": 0,
+            "n": 999,
+            "limit": 3,
+        }
+        other = {
+            "condition": 3,
+            "method": "condition3",
+            "dataset": "mams",
+            "split": "test",
+            "seed": 1,
+            "n": 1336,
+            "limit": 3,
+        }
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "after.jsonl"
             out.write_text("".join(json.dumps(r) + "\n" for r in [stale, other]))
@@ -88,6 +105,32 @@ class TestMain(unittest.TestCase):
         fresh = [r for r in kept if r["seed"] == 0]
         self.assertEqual(fresh[0]["n"], 3)  # not the stale 999
         self.assertIn(other, kept)
+
+    def test_direct_and_adapted_transfer_are_separate_rows(self):
+        # given direct (3-label) and adapted (4-label) SemEval runs for one seed
+        # when both are merged into the same results file
+        # then both survive with distinct method values
+        class AdaptedPredictor:
+            labels = ("negative", "neutral", "positive", "conflict")
+            device = "stub"
+
+            def __call__(self, texts):
+                return ["neutral"] * len(texts)
+
+        from src.eval import run_after
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run_after, "RESULTS", Path(tmp)):
+            main(
+                ["results/checkpoints/mams-seed0", "semeval", "--seed", "0"],
+                predictor_factory=lambda: StubPredictor(),
+            )
+            main(
+                ["results/checkpoints/transfer-seed0", "semeval", "--seed", "0"],
+                predictor_factory=lambda: AdaptedPredictor(),
+            )
+            rows = [json.loads(line) for line in (Path(tmp) / "after.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({row["method"] for row in rows}, {"direct_transfer", "adapted_transfer"})
 
     def test_semeval_four_label_model_logs_conflict_diagnostic(self):
         # given a checkpoint that emits conflict on every SemEval row
