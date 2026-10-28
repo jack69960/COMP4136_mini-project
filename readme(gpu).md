@@ -43,8 +43,9 @@ uv run --no-sync python -m src.eval.error_diff --before before:mams --after afte
 uv run --no-sync python -m src.eval.demo --out results/demo-frozen.jsonl
 uv run --no-sync python -m src.eval.demo --checkpoint results/checkpoints/mams-seed0 --out results/demo.jsonl
 
-# figures: needs results/before.jsonl + results/baseline.jsonl; writes fig/*.png + fig/summary.csv
-# after/transfer rows are not plotted yet (src/eval/figures.py reads only before + baseline)
+# figures: writes the four frozen figures + fig/summary.csv; once results/after.jsonl
+# exists it also writes fig/finetune_transfer.png + .csv (cond-3, direct-transfer,
+# adapted-transfer bars beside the frozen and TF-IDF references)
 uv run --no-sync python -m src.eval.figures
 
 uv run --no-sync pytest --cov

@@ -180,8 +180,9 @@ can be filled. They are not reported as results here.
 | Forgetting probe on TweetEval | MAMS fine-tuned | `results/after.jsonl`, dataset `tweeteval` | Pending |
 
 The training and evaluation commands are in `README.md` sections 3-5. Once
-these rows exist, the same figure script can be extended to plot the
-before/after and transfer comparisons.
+these rows exist, `src.eval.figures` also writes `fig/finetune_transfer.png`,
+which places the condition-3, direct-transfer and adapted-transfer bars beside
+the frozen and TF-IDF references.
 
 ## 8. Reproducibility
 
@@ -194,6 +195,7 @@ uv run python -m src.eval.figures
 ```
 
 The figure step is deterministic given `results/before.jsonl` and
-`results/baseline.jsonl`. Because `results/` is gitignored, a fresh clone must
+`results/baseline.jsonl`, plus `results/after.jsonl` for the fine-tune and
+transfer figure. Because `results/` is gitignored, a fresh clone must
 first re-fetch the data and rerun the frozen/baseline commands; committing the
 two small aggregate logs would make the figure step directly reproducible.

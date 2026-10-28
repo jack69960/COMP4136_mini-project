@@ -173,8 +173,12 @@ uv run python -m src.eval.figures
 Reads `results/before.jsonl` and `results/baseline.jsonl`, then writes
 `fig/macro_f1.png`, `fig/per_class_f1.png`,
 `fig/accuracy_vs_macro_f1.png`, `fig/all_aspects_correct.png` and
-`fig/summary.csv`. Only the currently available frozen and baseline rows are
-plotted; after/transfer rows are added once those runs exist.
+`fig/summary.csv`. When `results/after.jsonl` exists it also writes
+`fig/finetune_transfer.png` and `fig/finetune_transfer.csv`: the condition-3,
+direct-transfer and adapted-transfer bars placed beside the frozen condition-2
+and TF-IDF references, averaged over seeds with the seed min-max as whiskers.
+Without `results/after.jsonl` those two outputs are skipped and the four frozen
+figures are still written.
 
 ### 9. Verification gates
 
