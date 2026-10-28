@@ -91,13 +91,15 @@ score the validation split, or `--limit N` for a smoke run.
 
 ```bash
 uv run python -m src.train.tfidf_baseline mams
+uv run python -m src.train.tfidf_baseline mams --seed 1
 uv run python -m src.train.tfidf_baseline semeval
+uv run python -m src.train.tfidf_baseline semeval --seed 1
 ```
 
 Trains TF-IDF + logistic regression on the training split using the same
 condition-2 template input, then scores the test split. Writes
-`results/baseline.jsonl` with `method: tfidf_lr`. This is the supervised
-classical floor, not a fine-tuned transformer.
+`results/baseline.jsonl` with `method: tfidf_lr`, one row per seed. This is the
+supervised classical floor, not a fine-tuned transformer.
 
 ### 3. Fine-tune on MAMS (condition 3)
 
@@ -116,9 +118,11 @@ and `--epochs 1` are for smoke tests.
 ### 4. After-fine-tuning evaluation
 
 ```bash
-uv run python -m src.eval.run_after results/checkpoints/mams-seed0 mams --seed 0
-uv run python -m src.eval.run_after results/checkpoints/mams-seed0 tweeteval --seed 0
-uv run python -m src.eval.run_after results/checkpoints/mams-seed0 semeval --seed 0
+for seed in 0 1 2; do
+  uv run python -m src.eval.run_after "results/checkpoints/mams-seed$seed" mams --seed "$seed"
+  uv run python -m src.eval.run_after "results/checkpoints/mams-seed$seed" tweeteval --seed "$seed"
+  uv run python -m src.eval.run_after "results/checkpoints/mams-seed$seed" semeval --seed "$seed"
+done
 ```
 
 Scores a fine-tuned checkpoint into `results/after.jsonl`. MAMS and SemEval use
@@ -130,8 +134,10 @@ the checkpoint directory does not end in `seed<N>`, pass `--seed` explicitly.
 ### 5. Two-stage SemEval transfer
 
 ```bash
-uv run python -m src.train.train_transfer --base results/checkpoints/mams-seed0 --seed 0
-uv run python -m src.eval.run_after results/checkpoints/transfer-seed0 semeval --seed 0
+for seed in 0 1 2; do
+  uv run python -m src.train.train_transfer --base "results/checkpoints/mams-seed$seed" --seed "$seed"
+  uv run python -m src.eval.run_after "results/checkpoints/transfer-seed$seed" semeval --seed "$seed"
+done
 ```
 
 Expands the 3-label head to 4 labels in place (the conflict row is the mean of
@@ -144,19 +150,20 @@ confuse it with the direct-transfer row from step 4.
 ```bash
 uv run python -m src.eval.dump_run before:mams mams --condition 2
 uv run python -m src.eval.dump_run after:mams-seed0 mams --checkpoint results/checkpoints/mams-seed0 --condition 2
-uv run python -m src.eval.error_diff --before before:mams --after after:mams-seed0
+uv run python -m src.eval.error_diff --before before:mams --after after:mams-seed0 --out results/error_diff.jsonl
 ```
 
 `dump_run` writes one record per aspect with the model input, gold label,
 prediction and correctness to `results/dump.jsonl`. `error_diff` pairs the two
 identities and reports counts of fixed, persisting and newly introduced errors,
-plus a sentence-clustered paired bootstrap interval for the macro-F1 change.
+plus a sentence-clustered paired bootstrap interval for the macro-F1 change;
+`--out` also writes those paired rows to JSONL.
 Both dumps must have the same dataset, split, condition and limit.
 
 ### 7. Aspect-level demo
 
 ```bash
-uv run python -m src.eval.demo
+uv run python -m src.eval.demo --out results/demo-frozen.jsonl
 uv run python -m src.eval.demo --checkpoint results/checkpoints/mams-seed0 --out results/demo.jsonl
 ```
 
@@ -209,8 +216,11 @@ not mix it with the full row when comparing results.
 - `results/after.jsonl` — condition 3 rows, keyed by seed
 - `results/baseline.jsonl` — `method: tfidf_lr` rows
 - `results/dump.jsonl` — per-aspect error-analysis records
+- `results/error_diff.jsonl` — paired fixed/persisting/new error rows
+- `results/demo-frozen.jsonl`, `results/demo.jsonl` — case-study verdicts, frozen and fine-tuned
 - `results/checkpoints/mams-seed<seed>/` — fine-tuned MAMS checkpoints
 - `results/checkpoints/transfer-seed<seed>/` — two-stage SemEval checkpoints
+- `fig/` — the report figures and `summary.csv`
 
 Rows carry accuracy, macro-F1, per-class scores, confusion matrix, bootstrap
 CI, code SHA and model revision. `results/` is gitignored.
