@@ -17,9 +17,7 @@ uv run --no-sync python -m src.eval.run_before semeval
 uv run --no-sync python -m src.eval.run_before tweeteval --conditions 1
 
 uv run --no-sync python -m src.train.tfidf_baseline mams
-uv run --no-sync python -m src.train.tfidf_baseline mams --seed 1
 uv run --no-sync python -m src.train.tfidf_baseline semeval
-uv run --no-sync python -m src.train.tfidf_baseline semeval --seed 1
 
 # smoke: writes results/checkpoints/mams-smoke0, never a full row
 uv run --no-sync python -m src.train.train_mams --limit 256 --epochs 1 --seed 0
@@ -36,11 +34,6 @@ foreach ($seed in 0..2) {
   uv run --no-sync python -m src.eval.run_after "results/checkpoints/transfer-seed$seed" semeval --seed $seed
 }
 
-uv run --no-sync python -m src.eval.dump_run before:mams mams --condition 2
-uv run --no-sync python -m src.eval.dump_run after:mams-seed0 mams --checkpoint results/checkpoints/mams-seed0 --condition 2
-uv run --no-sync python -m src.eval.error_diff --before before:mams --after after:mams-seed0 --out results/error_diff.jsonl
-
-uv run --no-sync python -m src.eval.demo --out results/demo-frozen.jsonl
 uv run --no-sync python -m src.eval.demo --checkpoint results/checkpoints/mams-seed0 --out results/demo.jsonl
 
 # figures: writes the four frozen figures + fig/summary.csv; once results/after.jsonl
@@ -51,10 +44,6 @@ uv run --no-sync python -m src.eval.figures
 uv run --no-sync pytest --cov
 uv run --no-sync ruff check .
 uv run --no-sync mypy .
-
-# Optional data-size curve (plan 3.3, 2 seeds) has no dedicated command: --limit
-# routes checkpoints to results/checkpoints/mams-smoke<seed>/ and tags the row
-# with `limit`, so those rows stay out of the tables and figures by design.
 
 # --- bash / Linux GPU box equivalent of the two seed loops ---
 
